@@ -39,22 +39,24 @@ public:
         if (!ppv) return E_POINTER;
         *ppv = nullptr;
 
-        // This APO does not support COM aggregation. The audio engine may
-        // request aggregation; return CLASS_E_NOAGGREGATION per COM rules.
-        if (pUnkOuter != nullptr) {
-            DebugLog("CreateInstance: rejected aggregation (outer=%p)", pUnkOuter);
-            return CLASS_E_NOAGGREGATION;
+        // The audio engine may create APOs aggregated. COM rules: when
+        // aggregating, the caller must request IID_IUnknown.
+        if (pUnkOuter != nullptr && riid != __uuidof(IUnknown)) {
+            DebugLog("CreateInstance: aggregation requested but riid is not IUnknown");
+            return E_NOINTERFACE;
         }
 
-        auto* apo = new (std::nothrow) StepifyApo();
+        auto* apo = new (std::nothrow) StepifyApo(pUnkOuter);
         if (!apo) {
             DebugLog("CreateInstance: out of memory");
             return E_OUTOFMEMORY;
         }
 
-        HRESULT hr = apo->QueryInterface(riid, ppv);
-        DebugLog("CreateInstance: QI hr=0x%08lx", static_cast<unsigned long>(hr));
-        apo->Release();
+        // During aggregation we must return the non-delegating IUnknown.
+        // For non-aggregated creation, delegate through the outer (which is self).
+        HRESULT hr = apo->NonDelegatingQueryInterface(riid, ppv);
+        DebugLog("CreateInstance: QI hr=0x%08lx (aggregated=%d)", static_cast<unsigned long>(hr), pUnkOuter ? 1 : 0);
+        apo->NonDelegatingRelease();
         return hr;
     }
 

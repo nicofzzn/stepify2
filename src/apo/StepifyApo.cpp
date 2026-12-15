@@ -22,8 +22,12 @@ extern "C" const GUID CLSID_StepifyApo = {
 
 
 
-StepifyApo::StepifyApo() {
+StepifyApo::StepifyApo(IUnknown* pUnkOuter) : m_pUnkOuter(pUnkOuter) {
     m_params = Sanitize(Params{});
+    // If not aggregated, delegate IUnknown to our own non-delegating implementation.
+    if (!m_pUnkOuter) {
+        m_pUnkOuter = &m_ndUnknown;
+    }
 }
 
 StepifyApo::~StepifyApo() {
@@ -32,13 +36,28 @@ StepifyApo::~StepifyApo() {
     m_store.Close();
 }
 
+// Delegating IUnknown: forward to the controlling unknown (outer when aggregated).
 HRESULT StepifyApo::QueryInterface(REFIID riid, void** ppv) {
+    return m_pUnkOuter->QueryInterface(riid, ppv);
+}
+
+ULONG StepifyApo::AddRef() {
+    return m_pUnkOuter->AddRef();
+}
+
+ULONG StepifyApo::Release() {
+    return m_pUnkOuter->Release();
+}
+
+// Non-delegating IUnknown: real implementation.
+HRESULT StepifyApo::NonDelegatingQueryInterface(REFIID riid, void** ppv) {
     if (!ppv) return E_POINTER;
     *ppv = nullptr;
 
-    if (riid == __uuidof(IUnknown) ||
-        riid == __uuidof(IAudioProcessingObject) ||
-        riid == __uuidof(IAudioProcessingObjectRT)) {
+    if (riid == __uuidof(IUnknown)) {
+        *ppv = static_cast<IUnknown*>(&m_ndUnknown);
+    } else if (riid == __uuidof(IAudioProcessingObject) ||
+               riid == __uuidof(IAudioProcessingObjectRT)) {
         *ppv = static_cast<IAudioProcessingObjectRT*>(this);
     } else if (riid == __uuidof(IAudioProcessingObjectConfiguration)) {
         *ppv = static_cast<IAudioProcessingObjectConfiguration*>(this);
@@ -48,15 +67,15 @@ HRESULT StepifyApo::QueryInterface(REFIID riid, void** ppv) {
         return E_NOINTERFACE;
     }
 
-    AddRef();
+    NonDelegatingAddRef();
     return S_OK;
 }
 
-ULONG StepifyApo::AddRef() {
+ULONG StepifyApo::NonDelegatingAddRef() {
     return static_cast<ULONG>(InterlockedIncrement(&m_ref));
 }
 
-ULONG StepifyApo::Release() {
+ULONG StepifyApo::NonDelegatingRelease() {
     const ULONG ref = static_cast<ULONG>(InterlockedDecrement(&m_ref));
     if (ref == 0) {
         delete this;

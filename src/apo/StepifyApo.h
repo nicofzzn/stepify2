@@ -28,13 +28,19 @@ class StepifyApo : public IAudioProcessingObjectRT,
                    public IAudioProcessingObjectConfiguration,
                    public IAudioSystemEffects {
 public:
-    StepifyApo();
+    explicit StepifyApo(IUnknown* pUnkOuter);
     virtual ~StepifyApo();
 
-    // IUnknown
+    // IUnknown (delegating). When aggregated, these forward to the outer unknown.
     STDMETHOD(QueryInterface)(REFIID riid, void** ppv);
     STDMETHOD_(ULONG, AddRef)();
     STDMETHOD_(ULONG, Release)();
+
+    // Non-delegating IUnknown (used when aggregated).
+    HRESULT NonDelegatingQueryInterface(REFIID riid, void** ppv);
+    ULONG NonDelegatingAddRef();
+    ULONG NonDelegatingRelease();
+    IUnknown* NonDelegatingUnknown() { return &m_ndUnknown; }
 
     // IAudioProcessingObject
     STDMETHOD(GetLatency)(HNSTIME* pTime);
@@ -72,6 +78,18 @@ private:
     static bool IsFloat32Format(const UNCOMPRESSEDAUDIOFORMAT* fmt);
     static bool FormatsMatch(const UNCOMPRESSEDAUDIOFORMAT* a, const UNCOMPRESSEDAUDIOFORMAT* b);
 
+    class NonDelegatingUnknown final : public IUnknown {
+    public:
+        explicit NonDelegatingUnknown(StepifyApo* owner) : m_owner(owner) {}
+        STDMETHOD(QueryInterface)(REFIID riid, void** ppv) override { return m_owner->NonDelegatingQueryInterface(riid, ppv); }
+        STDMETHOD_(ULONG, AddRef)() override { return m_owner->NonDelegatingAddRef(); }
+        STDMETHOD_(ULONG, Release)() override { return m_owner->NonDelegatingRelease(); }
+    private:
+        StepifyApo* m_owner;
+    };
+
+    NonDelegatingUnknown m_ndUnknown{this};
+    IUnknown* m_pUnkOuter = nullptr; // controlling unknown (self when not aggregated)
     LONG m_ref = 1;
 
     ParamStore m_store;
