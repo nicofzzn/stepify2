@@ -38,13 +38,13 @@ function Assert-Admin {
 }
 
 function Ensure-AudioHelperType {
-  if ("StepifyAudio.AudioUtil" -as [type]) { return }
+  if ("StepifyAudioFx.AudioUtil" -as [type]) { return }
   Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 
-namespace StepifyAudio {
+namespace StepifyAudioFx {
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
   public class MMDeviceEnumeratorCom {}
 
@@ -213,9 +213,9 @@ if ($proc.ExitCode -ne 0) { throw "regsvr32 failed with exit code $($proc.ExitCo
 $clsid = "{D3A8F9B2-6C1E-4A5D-9E7F-2B8C4D1A0F3E}"
 
 if (-not $DeviceId) {
-  $DeviceId = [StepifyAudio.AudioUtil]::GetDefaultRenderId()
+  $DeviceId = [StepifyAudioFx.AudioUtil]::GetDefaultRenderId()
 }
-$name = [StepifyAudio.AudioUtil]::GetDeviceFriendlyName($DeviceId)
+$name = [StepifyAudioFx.AudioUtil]::GetDeviceFriendlyName($DeviceId)
 Write-Host "Target render endpoint: $name"
 Write-Host "Endpoint ID: $DeviceId"
 
@@ -230,10 +230,10 @@ Write-Host "Setting endpoint FX properties to $clsid"
 $anyOk = $false
 foreach ($propId in $propIds) {
   try {
-    $old = [StepifyAudio.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
+    $old = [StepifyAudioFx.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
     if ($old) { Write-Host "  pid $propId current: $old" }
-    [StepifyAudio.AudioUtil]::SetStringProperty($DeviceId, $fxFmt, [uint32]$propId, $clsid)
-    $readBack = [StepifyAudio.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
+    [StepifyAudioFx.AudioUtil]::SetStringProperty($DeviceId, $fxFmt, [uint32]$propId, $clsid)
+    $readBack = [StepifyAudioFx.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
     Write-Host "  pid $propId -> $readBack (IPropertyStore)"
     $anyOk = $true
   } catch {

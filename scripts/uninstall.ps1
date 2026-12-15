@@ -29,12 +29,12 @@ function Assert-Admin {
 }
 
 function Ensure-AudioHelperType {
-  if ("StepifyAudio.AudioUtil" -as [type]) { return }
+  if ("StepifyAudioFx.AudioUtil" -as [type]) { return }
   Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 
-namespace StepifyAudio {
+namespace StepifyAudioFx {
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
   public class MMDeviceEnumeratorCom {}
 
@@ -119,7 +119,7 @@ Assert-Admin
 Ensure-AudioHelperType
 
 $DllPath = (Resolve-Path $DllPath).Path
-if (-not $DeviceId) { $DeviceId = [StepifyAudio.AudioUtil]::GetDefaultRenderId() }
+if (-not $DeviceId) { $DeviceId = [StepifyAudioFx.AudioUtil]::GetDefaultRenderId() }
 Write-Host "Target render endpoint: $DeviceId"
 
 $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
@@ -128,7 +128,7 @@ $propIds = @(1, 2, 6, 7, 13, 14, 15)
 Write-Host "Clearing endpoint FX properties..."
 foreach ($propId in $propIds) {
   try {
-    [StepifyAudio.AudioUtil]::ClearProperty($DeviceId, $fxFmt, [uint32]$propId)
+    [StepifyAudioFx.AudioUtil]::ClearProperty($DeviceId, $fxFmt, [uint32]$propId)
     Write-Host "  pid $propId cleared (IPropertyStore)"
   } catch {
     Write-Warning "  pid $propId IPropertyStore failed: $_"

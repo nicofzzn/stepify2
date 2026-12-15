@@ -12,11 +12,11 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Ensure-AudioHelperType {
-  if ("StepifyAudio.AudioUtil" -as [type]) { return }
+  if ("StepifyAudioFx.AudioUtil" -as [type]) { return }
   Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
-namespace StepifyAudio {
+namespace StepifyAudioFx {
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
   public class MMDeviceEnumeratorCom {}
   [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -98,7 +98,7 @@ if (Test-Path $audioKey) {
   Write-Host "  Audio key not found"
 }
 
-if (-not $DeviceId) { $DeviceId = [StepifyAudio.AudioUtil]::GetDefaultRenderId() }
+if (-not $DeviceId) { $DeviceId = [StepifyAudioFx.AudioUtil]::GetDefaultRenderId() }
 Write-Host "`nTarget endpoint: $DeviceId"
 
 $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
@@ -109,7 +109,7 @@ $names = @{
   18="PKEY_FX_ModeEffectClsid (cluster)"; 19="PKEY_FX_EndpointEffectClsid (cluster)"
 }
 foreach ($propId in ($names.Keys | Sort-Object)) {
-  $val = [StepifyAudio.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
+  $val = [StepifyAudioFx.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
   $mark = ""
   if ($val -and $val.ToUpper() -eq $clsid.ToUpper()) { $mark = "  [MATCH]" }
   $display = $val
