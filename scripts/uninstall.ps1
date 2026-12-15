@@ -126,12 +126,12 @@ $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
 $propIds = @(1, 2, 6, 7, 13, 14, 15)
 
 Write-Host "Clearing endpoint FX properties..."
-foreach ($pid in $propIds) {
+foreach ($propId in $propIds) {
   try {
-    [StepifyAudio.AudioUtil]::ClearProperty($DeviceId, $fxFmt, [uint32]$pid)
-    Write-Host "  pid $pid cleared"
+    [StepifyAudio.AudioUtil]::ClearProperty($DeviceId, $fxFmt, [uint32]$propId)
+    Write-Host "  pid $propId cleared"
   } catch {
-    Write-Warning "  pid $pid failed: $_"
+    Write-Warning "  pid $propId failed: $_"
   }
 }
 

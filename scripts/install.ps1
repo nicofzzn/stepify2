@@ -226,14 +226,14 @@ $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
 $propIds = @(1, 2, 6, 7, 13, 14, 15)
 
 Write-Host "Setting endpoint FX properties to $clsid"
-foreach ($pid in $propIds) {
+foreach ($propId in $propIds) {
   try {
-    $old = [StepifyAudio.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$pid)
-    if ($old) { Write-Host "  pid $pid current: $old" }
+    $old = [StepifyAudio.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
+    if ($old) { Write-Host "  pid $propId current: $old" }
     [StepifyAudio.AudioUtil]::SetStringProperty($DeviceId, $fxFmt, [uint32]$pid, $clsid)
-    Write-Host "  pid $pid -> $clsid (ok)"
+    Write-Host "  pid $propId -> $clsid (ok)"
   } catch {
-    Write-Warning "  pid $pid failed: $_"
+    Write-Warning "  pid $propId failed: $_"
   }
 }
 
