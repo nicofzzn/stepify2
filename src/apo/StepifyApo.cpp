@@ -124,7 +124,7 @@ HRESULT StepifyApo::GetLatency(HNSTIME* pTime) {
     return S_OK;
 }
 
-HRESULT StepifyApo::GetEffectsList(LPWSTR** ppEffectsIds, UINT* pcEffects, HANDLE Event) {
+HRESULT StepifyApo::GetEffectsList(LPGUID* ppEffectsIds, UINT* pcEffects, HANDLE Event) {
     UNREFERENCED_PARAMETER(Event);
     DebugLog("GetEffectsList called");
     if (pcEffects) *pcEffects = 0;

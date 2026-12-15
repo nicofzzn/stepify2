@@ -23,7 +23,7 @@ MIDL_INTERFACE("BA0C718F-4DED-49B7-BDD3-FABE28661211")
 IAudioSystemEffects2 : public IAudioSystemEffects {
 public:
     virtual HRESULT STDMETHODCALLTYPE GetEffectsList(
-        LPWSTR **ppEffectsIds,
+        LPGUID *ppEffectsIds,
         UINT *pcEffects,
         HANDLE Event) = 0;
 };
@@ -110,7 +110,7 @@ public:
     STDMETHOD(Reset)();
 
     // IAudioSystemEffects2
-    STDMETHOD(GetEffectsList)(LPWSTR** ppEffectsIds, UINT* pcEffects, HANDLE Event);
+    STDMETHOD(GetEffectsList)(LPGUID* ppEffectsIds, UINT* pcEffects, HANDLE Event);
 
 private:
     void EnsureParamsOpen();
