@@ -117,12 +117,9 @@ foreach ($propId in ($names.Keys | Sort-Object)) {
   Write-Host ("  {0,2} {1,-40} = {2}{3}" -f $propId, $names[$propId], $display, $mark)
 }
 
-# Also check FxProperties registry directly
+# Also check FxProperties registry directly (note: the key name is the FULL endpoint ID)
 try {
-  $endpointGuid = $DeviceId
-  $lastDot = $endpointGuid.LastIndexOf('.')
-  if ($lastDot -ge 0) { $endpointGuid = $endpointGuid.Substring($lastDot + 1) }
-  $fxRegPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$endpointGuid\FxProperties"
+  $fxRegPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$DeviceId\FxProperties"
   Write-Host "`nFxProperties registry ($fxRegPath):"
   if (Test-Path $fxRegPath) {
     $props = Get-ItemProperty -Path $fxRegPath
@@ -137,6 +134,16 @@ try {
     if (-not $found) { Write-Host "  (no FX property values found)" }
   } else {
     Write-Host "  (key not found)"
+  }
+
+  # Also show the short-GUID form some tools use (for debugging)
+  $lastDot = $DeviceId.LastIndexOf('.')
+  if ($lastDot -ge 0) {
+    $shortGuid = $DeviceId.Substring($lastDot + 1)
+    $altPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$shortGuid\FxProperties"
+    if (Test-Path $altPath) {
+      Write-Host "  (alt key exists: $altPath)"
+    }
   }
 } catch { Write-Warning "  Could not read FxProperties registry: $_" }
 
