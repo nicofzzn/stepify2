@@ -78,12 +78,12 @@ private:
     static bool IsFloat32Format(const UNCOMPRESSEDAUDIOFORMAT* fmt);
     static bool FormatsMatch(const UNCOMPRESSEDAUDIOFORMAT* a, const UNCOMPRESSEDAUDIOFORMAT* b);
 
-    class NonDelegatingUnknown final : public IUnknown {
+    class NonDelegatingUnknown : public IUnknown {
     public:
         explicit NonDelegatingUnknown(StepifyApo* owner) : m_owner(owner) {}
-        STDMETHOD(QueryInterface)(REFIID riid, void** ppv) override { return m_owner->NonDelegatingQueryInterface(riid, ppv); }
-        STDMETHOD_(ULONG, AddRef)() override { return m_owner->NonDelegatingAddRef(); }
-        STDMETHOD_(ULONG, Release)() override { return m_owner->NonDelegatingRelease(); }
+        STDMETHOD(QueryInterface)(REFIID riid, void** ppv);
+        STDMETHOD_(ULONG, AddRef)();
+        STDMETHOD_(ULONG, Release)();
     private:
         StepifyApo* m_owner;
     };

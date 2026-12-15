@@ -49,6 +49,18 @@ ULONG StepifyApo::Release() {
     return m_pUnkOuter->Release();
 }
 
+HRESULT StepifyApo::NonDelegatingUnknown::QueryInterface(REFIID riid, void** ppv) {
+    return m_owner->NonDelegatingQueryInterface(riid, ppv);
+}
+
+ULONG StepifyApo::NonDelegatingUnknown::AddRef() {
+    return m_owner->NonDelegatingAddRef();
+}
+
+ULONG StepifyApo::NonDelegatingUnknown::Release() {
+    return m_owner->NonDelegatingRelease();
+}
+
 // Non-delegating IUnknown: real implementation.
 HRESULT StepifyApo::NonDelegatingQueryInterface(REFIID riid, void** ppv) {
     if (!ppv) return E_POINTER;
