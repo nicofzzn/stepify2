@@ -10,6 +10,9 @@ if(MSVC)
   add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
+option(STEPIFY_ENABLE_LOG "Enable APO debug logging to C:\ProgramData\Stepify\StepifyApo.log" ON)
+
+
 add_library(StepifyApo SHARED
   src/apo/dllmain.cpp
   src/apo/StepifyApo.cpp
@@ -17,6 +20,10 @@ add_library(StepifyApo SHARED
   src/apo/registration.cpp
   src/apo/StepifyApo.def
 )
+
+if(STEPIFY_ENABLE_LOG)
+  target_compile_definitions(StepifyApo PRIVATE STEPIFY_ENABLE_LOG)
+endif()
 
 target_include_directories(StepifyApo PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/src

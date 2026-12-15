@@ -1,5 +1,7 @@
 #include "StepifyApo.h"
 
+#include "common/DebugLog.h"
+
 #include <algorithm>
 #include <new>
 #include <propidl.h>
@@ -74,6 +76,8 @@ HRESULT StepifyApo::Initialize(UINT32 cbDataSize, BYTE* pbyData) {
     UNREFERENCED_PARAMETER(pbyData);
     EnsureParamsOpen();
     m_params = m_store.IsOpen() ? m_store.Read() : Sanitize(Params{});
+    DebugLog("Initialize: storeOpen=%d enabled=%u thr=%.1f ratio=%.2f makeup=%.1f",
+             m_store.IsOpen() ? 1 : 0, m_params.enabled, m_params.thresholdDb, m_params.ratio, m_params.makeupDb);
     return S_OK;
 }
 
@@ -247,10 +251,14 @@ HRESULT StepifyApo::LockForProcess(UINT32 u32NumInputConnections,
     m_outputFormat->AddRef();
 
     m_locked = true;
+    DebugLog("LockForProcess: ch=%u rate=%.0f float=%d bytes=%u storeOpen=%d enabled=%u thr=%.1f ratio=%.2f makeup=%.1f",
+             m_channelCount, m_sampleRate, m_isFloat ? 1 : 0, m_bytesPerSample,
+             m_store.IsOpen() ? 1 : 0, m_params.enabled, m_params.thresholdDb, m_params.ratio, m_params.makeupDb);
     return S_OK;
 }
 
 HRESULT StepifyApo::UnlockForProcess(void) {
+    DebugLog("UnlockForProcess");
     m_locked = false;
     if (m_inputFormat) { m_inputFormat->Release(); m_inputFormat = nullptr; }
     if (m_outputFormat) { m_outputFormat->Release(); m_outputFormat = nullptr; }

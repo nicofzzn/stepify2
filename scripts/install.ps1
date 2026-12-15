@@ -1,24 +1,29 @@
 <#
-Installs/registers the Stepify APO for the default (or specified) render endpoint (Windows 11).
+Installs/registers the Stepify APO for a render endpoint (Windows 11).
 
 Usage (elevated PowerShell):
   .\scripts\install.ps1 -DllPath .\build\bin\Release\StepifyApo.dll
 
 Options:
-  -DllPath   Path to StepifyApo.dll (required)
-  -DeviceId  Specific endpoint ID (optional; defaults to system default render endpoint)
+  -DllPath                Path to StepifyApo.dll (required)
+  -DeviceId               Specific endpoint ID (optional; default = default render endpoint)
+  -DisableProtectedAudioDG  Disable protected AudioDG so unsigned APOs can load (DEV/TEST ONLY; requires reboot)
 
 Notes:
 - Run as Administrator.
-- Registers the COM APO (regsvr32) and sets the endpoint PostMix FX properties.
+- Registers the COM APO (regsvr32) and sets endpoint FX properties.
 - Restarts Windows Audio so the endpoint reloads the APO.
+- On Windows 11, unsigned APOs are NOT loaded by protected AudioDG. For local testing,
+  use -DisableProtectedAudioDG and reboot once, or test-sign the DLL.
 #>
 [CmdletBinding()]
 param(
   [Parameter(Mandatory=$true)]
   [string]$DllPath,
 
-  [string]$DeviceId
+  [string]$DeviceId,
+
+  [switch]$DisableProtectedAudioDG
 )
 
 Set-StrictMode -Version Latest
@@ -37,6 +42,7 @@ function Ensure-AudioHelperType {
   Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
 
 namespace StepifyAudio {
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
@@ -75,9 +81,12 @@ namespace StepifyAudio {
     public PROPERTYKEY(Guid f, uint p) { fmtid = f; pid = p; }
   }
 
-  [StructLayout(LayoutKind.Explicit, Size = 24)]
+  [StructLayout(LayoutKind.Explicit)]
   public struct PROPVARIANT {
     [FieldOffset(0)] public ushort vt;
+    [FieldOffset(2)] public ushort wReserved1;
+    [FieldOffset(4)] public ushort wReserved2;
+    [FieldOffset(6)] public ushort wReserved3;
     [FieldOffset(8)] public IntPtr pointerValue;
     [FieldOffset(8)] public uint uintValue;
   }
@@ -85,6 +94,7 @@ namespace StepifyAudio {
   public static class AudioUtil {
     private const int STGM_READWRITE = 2;
     private const ushort VT_LPWSTR = 31;
+    private const ushort VT_EMPTY = 0;
 
     [DllImport("ole32.dll")]
     private static extern int PropVariantClear(ref PROPVARIANT pvar);
@@ -92,13 +102,35 @@ namespace StepifyAudio {
     public static string GetDefaultRenderId() {
       var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
       IMMDevice device;
-      // eRender = 0, eConsole = 0
-      int hr = enumerator.GetDefaultAudioEndpoint(0, 0, out device);
+      int hr = enumerator.GetDefaultAudioEndpoint(0, 0, out device); // eRender, eConsole
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
       string id;
       hr = device.GetId(out id);
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
       return id;
+    }
+
+    public static string GetDeviceFriendlyName(string deviceId) {
+      try {
+        var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
+        IMMDevice device;
+        int hr = enumerator.GetDevice(deviceId, out device);
+        if (hr != 0) return deviceId;
+        IPropertyStore store;
+        hr = device.OpenPropertyStore(0 /*STGM_READ*/, out store);
+        if (hr != 0) return deviceId;
+        // PKEY_Device_FriendlyName = {a45c254e-df1c-4efd-8020-67d146a850e0}, 14
+        PROPERTYKEY key = new PROPERTYKEY(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
+        PROPVARIANT pv = new PROPVARIANT();
+        hr = store.GetValue(ref key, out pv);
+        if (hr != 0) return deviceId;
+        try {
+          if (pv.vt == VT_LPWSTR && pv.pointerValue != IntPtr.Zero) {
+            return Marshal.PtrToStringUni(pv.pointerValue);
+          }
+          return deviceId;
+        } finally { PropVariantClear(ref pv); }
+      } catch { return deviceId; }
     }
 
     public static void SetStringProperty(string deviceId, Guid fmtid, uint propertyId, string value) {
@@ -125,6 +157,26 @@ namespace StepifyAudio {
       }
     }
 
+    public static string GetStringProperty(string deviceId, Guid fmtid, uint propertyId) {
+      try {
+        var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
+        IMMDevice device;
+        int hr = enumerator.GetDevice(deviceId, out device);
+        if (hr != 0) return null;
+        IPropertyStore store;
+        hr = device.OpenPropertyStore(0, out store);
+        if (hr != 0) return null;
+        PROPERTYKEY key = new PROPERTYKEY(fmtid, propertyId);
+        PROPVARIANT pv = new PROPVARIANT();
+        hr = store.GetValue(ref key, out pv);
+        if (hr != 0) return null;
+        try {
+          if (pv.vt == VT_LPWSTR && pv.pointerValue != IntPtr.Zero) return Marshal.PtrToStringUni(pv.pointerValue);
+          return null;
+        } finally { PropVariantClear(ref pv); }
+      } catch { return null; }
+    }
+
     public static void ClearProperty(string deviceId, Guid fmtid, uint propertyId) {
       var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
       IMMDevice device;
@@ -137,7 +189,7 @@ namespace StepifyAudio {
 
       PROPERTYKEY key = new PROPERTYKEY(fmtid, propertyId);
       PROPVARIANT pv = new PROPVARIANT();
-      pv.vt = 0; // VT_EMPTY
+      pv.vt = VT_EMPTY;
       hr = store.SetValue(ref key, ref pv);
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
       hr = store.Commit();
@@ -163,22 +215,50 @@ $clsid = "{D3A8F9B2-6C1E-4A5D-9E7F-2B8C4D1A0F3E}"
 if (-not $DeviceId) {
   $DeviceId = [StepifyAudio.AudioUtil]::GetDefaultRenderId()
 }
-Write-Host "Target render endpoint: $DeviceId"
+$name = [StepifyAudio.AudioUtil]::GetDeviceFriendlyName($DeviceId)
+Write-Host "Target render endpoint: $name"
+Write-Host "Endpoint ID: $DeviceId"
 
-# PKEY_FX_* from MMDeviceAPI (audio endpoint FX properties)
-# fmtid {d04e05a6-594b-4fb6-a80d-01af5eed7d1d}
-# 1 = PKEY_FX_PostMixEffectClsid
-# 2 = PKEY_FX_PostMixEffectCommonClsid (common)
+# FX property keys (fmtid {d04e05a6-594b-4fb6-a80d-01af5eed7d1d})
+# Legacy: 1=PostMixEffectClsid, 2=PostMixEffectCommonClsid, 6=ModeEffectClsid, 7=EndpointEffectClsid
+# Composite (Win10/11): 13=StreamEffectClsid, 14=ModeEffectClsid, 15=EndpointEffectClsid
 $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
+$propIds = @(1, 2, 6, 7, 13, 14, 15)
 
 Write-Host "Setting endpoint FX properties to $clsid"
-[StepifyAudio.AudioUtil]::SetStringProperty($DeviceId, $fxFmt, 1, $clsid)
-[StepifyAudio.AudioUtil]::SetStringProperty($DeviceId, $fxFmt, 2, $clsid)
+foreach ($pid in $propIds) {
+  try {
+    $old = [StepifyAudio.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$pid)
+    if ($old) { Write-Host "  pid $pid current: $old" }
+    [StepifyAudio.AudioUtil]::SetStringProperty($DeviceId, $fxFmt, [uint32]$pid, $clsid)
+    Write-Host "  pid $pid -> $clsid (ok)"
+  } catch {
+    Write-Warning "  pid $pid failed: $_"
+  }
+}
 
-Write-Host "Restarting Windows Audio service (this will briefly interrupt audio)..."
-Restart-Service -Name Audiosrv -Force -ErrorAction Stop
-Start-Service -Name AudioEndpointBuilder -ErrorAction SilentlyContinue
+if ($DisableProtectedAudioDG) {
+  Write-Host ""
+  Write-Host "Disabling protected AudioDG (dev/test only)..." -ForegroundColor Yellow
+  $audioKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio'
+  if (-not (Test-Path $audioKey)) { New-Item -Path $audioKey -Force | Out-Null }
+  New-ItemProperty -Path $audioKey -Name 'DisableProtectedAudioDG' -PropertyType DWord -Value 1 -Force | Out-Null
+  Write-Host "  DisableProtectedAudioDG=1 set. A REBOOT is required for this to take effect." -ForegroundColor Yellow
+}
 
 Write-Host ""
-Write-Host "Done. Start StepifyTray.exe to adjust parameters."
-Write-Host "If you don't hear an effect: open Sound settings for the device and ensure audio enhancements are enabled."
+Write-Host "Restarting Windows Audio service (this will briefly interrupt audio)..."
+try {
+  Restart-Service -Name Audiosrv -Force -ErrorAction Stop
+  Start-Service -Name AudioEndpointBuilder -ErrorAction SilentlyContinue
+} catch {
+  Write-Warning "Could not restart Audiosrv: $_"
+  Write-Warning "Reboot or restart audio manually."
+}
+
+Write-Host ""
+Write-Host "Done."
+Write-Host "Next: run StepifyTray.exe and play audio."
+Write-Host "If you still hear no effect on Windows 11, the unsigned APO may be blocked by protected AudioDG."
+Write-Host "  Re-run with: .\scripts\install.ps1 -DllPath .\build\bin\Release\StepifyApo.dll -DisableProtectedAudioDG"
+Write-Host "  then REBOOT (required). This is a dev/test-only setting."

@@ -1,14 +1,20 @@
 <#
-Uninstalls/removes the Stepify APO from the default (or specified) render endpoint (Windows 11).
+Uninstalls/removes the Stepify APO from a render endpoint (Windows 11).
 
 Usage (elevated PowerShell):
   .\scripts\uninstall.ps1 -DllPath .\build\bin\Release\StepifyApo.dll
+
+Options:
+  -DllPath                 Path to StepifyApo.dll (required)
+  -DeviceId                Specific endpoint ID (optional; default = default render endpoint)
+  -EnableProtectedAudioDG  Re-enable protected AudioDG if you disabled it for testing
 #>
 [CmdletBinding()]
 param(
   [Parameter(Mandatory=$true)]
   [string]$DllPath,
-  [string]$DeviceId
+  [string]$DeviceId,
+  [switch]$EnableProtectedAudioDG
 )
 
 Set-StrictMode -Version Latest
@@ -65,25 +71,25 @@ namespace StepifyAudio {
     public PROPERTYKEY(Guid f, uint p) { fmtid = f; pid = p; }
   }
 
-  [StructLayout(LayoutKind.Explicit, Size = 24)]
+  [StructLayout(LayoutKind.Explicit)]
   public struct PROPVARIANT {
     [FieldOffset(0)] public ushort vt;
+    [FieldOffset(2)] public ushort wReserved1;
+    [FieldOffset(4)] public ushort wReserved2;
+    [FieldOffset(6)] public ushort wReserved3;
     [FieldOffset(8)] public IntPtr pointerValue;
   }
 
   public static class AudioUtil {
     private const int STGM_READWRITE = 2;
-
-    [DllImport("ole32.dll")]
-    private static extern int PropVariantClear(ref PROPVARIANT pvar);
+    [DllImport("ole32.dll")] private static extern int PropVariantClear(ref PROPVARIANT pvar);
 
     public static string GetDefaultRenderId() {
       var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
       IMMDevice device;
       int hr = enumerator.GetDefaultAudioEndpoint(0, 0, out device);
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
-      string id;
-      hr = device.GetId(out id);
+      string id; hr = device.GetId(out id);
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
       return id;
     }
@@ -93,11 +99,9 @@ namespace StepifyAudio {
       IMMDevice device;
       int hr = enumerator.GetDevice(deviceId, out device);
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
-
       IPropertyStore store;
       hr = device.OpenPropertyStore(STGM_READWRITE, out store);
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
-
       PROPERTYKEY key = new PROPERTYKEY(fmtid, propertyId);
       PROPVARIANT pv = new PROPVARIANT();
       pv.vt = 0; // VT_EMPTY
@@ -119,13 +123,30 @@ if (-not $DeviceId) { $DeviceId = [StepifyAudio.AudioUtil]::GetDefaultRenderId()
 Write-Host "Target render endpoint: $DeviceId"
 
 $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
-Write-Host "Clearing endpoint FX properties (PostMix)..."
-try { [StepifyAudio.AudioUtil]::ClearProperty($DeviceId, $fxFmt, 1) } catch { Write-Warning $_ }
-try { [StepifyAudio.AudioUtil]::ClearProperty($DeviceId, $fxFmt, 2) } catch { Write-Warning $_ }
+$propIds = @(1, 2, 6, 7, 13, 14, 15)
+
+Write-Host "Clearing endpoint FX properties..."
+foreach ($pid in $propIds) {
+  try {
+    [StepifyAudio.AudioUtil]::ClearProperty($DeviceId, $fxFmt, [uint32]$pid)
+    Write-Host "  pid $pid cleared"
+  } catch {
+    Write-Warning "  pid $pid failed: $_"
+  }
+}
 
 Write-Host "Unregistering APO COM server: $DllPath"
 $proc = Start-Process -FilePath regsvr32.exe -ArgumentList @('/u', '/s', "`"$DllPath`"") -Wait -PassThru
 if ($proc.ExitCode -ne 0) { throw "regsvr32 /u failed with exit code $($proc.ExitCode)" }
+
+if ($EnableProtectedAudioDG) {
+  Write-Host "Re-enabling protected AudioDG..." -ForegroundColor Yellow
+  $audioKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio'
+  if (Test-Path $audioKey) {
+    Remove-ItemProperty -Path $audioKey -Name 'DisableProtectedAudioDG' -ErrorAction SilentlyContinue
+  }
+  Write-Host "  DisableProtectedAudioDG removed. A REBOOT is required to take effect." -ForegroundColor Yellow
+}
 
 Write-Host "Restarting Windows Audio service..."
 Restart-Service -Name Audiosrv -Force -ErrorAction Stop
