@@ -74,7 +74,8 @@ HRESULT RegisterApoModule() {
     if (FAILED(hr)) return hr;
     hr = SetKeyValue(HKEY_LOCAL_MACHINE, apoKey.c_str(), L"MinorVersion", L"0");
     if (FAILED(hr)) return hr;
-    hr = SetKeyValue(HKEY_LOCAL_MACHINE, apoKey.c_str(), L"Flags", L"13"); // APO_FLAG_BITSPERSAMPLE_MUST_MATCH | APO_FLAG_FRAMESPERSECOND_MUST_MATCH | APO_FLAG_INPLACE
+    // 15 = APO_FLAG_INPLACE | APO_FLAG_SAMPLESPERFRAME_MUST_MATCH | APO_FLAG_FRAMESPERSECOND_MUST_MATCH | APO_FLAG_BITSPERSAMPLE_MUST_MATCH
+    hr = SetKeyValue(HKEY_LOCAL_MACHINE, apoKey.c_str(), L"Flags", L"15");
     if (FAILED(hr)) return hr;
     hr = SetKeyValue(HKEY_LOCAL_MACHINE, apoKey.c_str(), L"MinInputConnections", L"1");
     if (FAILED(hr)) return hr;

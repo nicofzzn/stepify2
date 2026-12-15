@@ -222,8 +222,9 @@ Write-Host "Endpoint ID: $DeviceId"
 # FX property keys (fmtid {d04e05a6-594b-4fb6-a80d-01af5eed7d1d})
 # Legacy: 1=PostMixEffectClsid, 2=PostMixEffectCommonClsid, 6=ModeEffectClsid, 7=EndpointEffectClsid
 # Composite (Win10/11): 13=StreamEffectClsid, 14=ModeEffectClsid, 15=EndpointEffectClsid
+# Also set 18/19 (mode composite/cluster) for completeness on newer stacks.
 $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
-$propIds = @(1, 2, 6, 7, 13, 14, 15)
+$propIds = @(1, 2, 6, 7, 13, 14, 15, 18, 19)
 
 Write-Host "Setting endpoint FX properties to $clsid"
 foreach ($propId in $propIds) {
