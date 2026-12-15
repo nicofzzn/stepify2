@@ -98,12 +98,6 @@ bool StepifyApo::IsFloat32Format(const UNCOMPRESSEDAUDIOFORMAT* fmt) {
            fmt->dwBytesPerSampleContainer == 4;
 }
 
-HRESULT StepifyApo::CloneFormat(const UNCOMPRESSEDAUDIOFORMAT* /*src*/, IAudioMediaType** ppDst) {
-    // Avoid linking against audiomediatype.lib (name/availability varies across SDKs).
-    // We don't propose alternative formats; we only accept the engine's float32 mix format.
-    if (ppDst) *ppDst = nullptr;
-    return E_NOTIMPL;
-}
 
 bool StepifyApo::FormatsMatch(const UNCOMPRESSEDAUDIOFORMAT* a, const UNCOMPRESSEDAUDIOFORMAT* b) {
     if (!a || !b) return false;
