@@ -28,6 +28,7 @@ target_link_libraries(StepifyApo PRIVATE
   uuid
   ksuser
   avrt
+  audiomediatype
 )
 
 set_target_properties(StepifyApo PROPERTIES

@@ -43,8 +43,7 @@ std::wstring ApoClsidString() {
 }
 
 std::wstring ApoDllPath() {
-    // Filled by DllMain.
-    extern HMODULE g_hModule;
+    extern HMODULE g_hModule; // defined in dllmain.cpp (namespace stepify)
     wchar_t path[MAX_PATH] = {};
     GetModuleFileNameW(g_hModule, path, MAX_PATH);
     return std::wstring(path);
