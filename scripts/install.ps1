@@ -264,16 +264,16 @@ foreach ($propId in $propIds) {
   }
 }
 
-# The IPropertyStore view is the authoritative one the audio engine uses.
-# Fail fast if nothing stuck there; registry-only writes are not sufficient.
-if (-not $anyIPropOk) {
-  throw ("No endpoint FX properties could be written via IPropertyStore. The APO will NOT be attached. " +
-         "Open a NEW elevated PowerShell window and re-run. Details: " + ($ipropFailures -join '; '))
+if ($anyIPropOk) {
+  $anyOk = $true
+} else {
+  Write-Warning "IPropertyStore writes did not stick for this endpoint. Will attempt direct FxProperties registry write as fallback."
+  Write-Warning "IPropertyStore details: $($ipropFailures -join '; ')"
 }
-$anyOk = $true
 
 # Write directly to the endpoint FxProperties registry key.
 # MMDevices key name can be the full endpoint ID or the short GUID depending on driver/system.
+# Write to ALL existing/candidate keys so whichever form the audio engine reads sees it.
 try {
   $base = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
   $shortGuid = $DeviceId
@@ -283,33 +283,46 @@ try {
   $candidates = @(
     "$base\$DeviceId\FxProperties",
     "$base\$shortGuid\FxProperties"
-  )
-  $fxRegPath = $null
-  foreach ($c in $candidates) {
-    $parent = Split-Path $c -Parent
-    if (Test-Path $c) { $fxRegPath = $c; break }
-    if ((-not $fxRegPath) -and (Test-Path $parent)) { $fxRegPath = $c }
-  }
-  if (-not $fxRegPath) { $fxRegPath = $candidates[0] }
+  ) | Select-Object -Unique
 
-  if (-not (Test-Path $fxRegPath)) {
-    New-Item -Path $fxRegPath -Force | Out-Null
-    Write-Host "  Created FxProperties key: $fxRegPath"
+  $regWritten = $false
+  foreach ($fxRegPath in $candidates) {
+    $parent = Split-Path $fxRegPath -Parent
+    if (-not (Test-Path $parent)) {
+      Write-Host "  Skipping registry path (endpoint key not found): $fxRegPath"
+      continue
+    }
+    try {
+      if (-not (Test-Path $fxRegPath)) {
+        New-Item -Path $fxRegPath -Force | Out-Null
+        Write-Host "  Created FxProperties key: $fxRegPath"
+      }
+      foreach ($propId in $propIds) {
+        $valueName = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$propId"
+        New-ItemProperty -Path $fxRegPath -Name $valueName -PropertyType String -Value $clsid -Force | Out-Null
+        Write-Host "  reg $valueName = $clsid (ok)"
+      }
+      Write-Host "  FxProperties registry path: $fxRegPath"
+      $regWritten = $true
+    } catch {
+      Write-Warning "  Registry write failed for ${fxRegPath}: $_"
+    }
   }
-  foreach ($propId in $propIds) {
-    $valueName = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$propId"
-    New-ItemProperty -Path $fxRegPath -Name $valueName -PropertyType String -Value $clsid -Force | Out-Null
-    Write-Host "  reg $valueName = $clsid (ok)"
+
+  if ($regWritten) {
+    $anyOk = $true
+    if (-not $anyIPropOk) {
+      Write-Warning "Registry FxProperties were written, but IPropertyStore readback did not confirm. The APO may still not attach on this system."
+      Write-Warning "After a reboot (required if DisableProtectedAudioDG was just enabled), run scripts\\status.ps1 and check the log for DllGetClassObject/Initialize."
+    }
+  } else {
+    throw "No FxProperties registry keys could be written."
   }
-  Write-Host "  FxProperties registry path: $fxRegPath"
-  $anyOk = $true
 } catch {
   Write-Warning "  Registry FxProperties write failed: $_"
   Write-Warning "  The MMDevices endpoint FxProperties key is often ACL-locked (even for Administrators)."
-  Write-Warning "  This is usually non-fatal because the IPropertyStore writes above already succeeded."
   Write-Warning "  If you need the registry mirror, grant Administrators FullControl on the endpoint key, then re-run install."
-  Write-Warning "  Target key (may not exist yet): $fxRegPath"
-  Write-Warning "  In regedit (as Administrator): navigate to the endpoint key under MMDevices\Audio\Render, take ownership if needed, grant Administrators Full Control, create the FxProperties subkey if missing, then re-run install."
+  Write-Warning "  In regedit (as Administrator): navigate to the endpoint key under MMDevices\\Audio\\Render, take ownership if needed, grant Administrators Full Control, create the FxProperties subkey if missing, then re-run install."
 }
 
 if (-not $anyOk) {
