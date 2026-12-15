@@ -137,6 +137,22 @@ HRESULT StepifyApo::GetEffectsList(LPGUID* ppEffectsIds, UINT* pcEffects, HANDLE
     return S_OK;
 }
 
+HRESULT StepifyApo::GetControllableSystemEffectsList(AUDIO_SYSTEMEFFECT** effects, UINT* numEffects, HANDLE event) {
+    UNREFERENCED_PARAMETER(event);
+    DebugLog("GetControllableSystemEffectsList called");
+    if (numEffects) *numEffects = 0;
+    if (effects) *effects = nullptr;
+    // No controllable system effects exposed.
+    return S_OK;
+}
+
+HRESULT StepifyApo::SetAudioSystemEffectState(GUID effectId, AUDIO_SYSTEMEFFECT_STATE state) {
+    UNREFERENCED_PARAMETER(effectId);
+    UNREFERENCED_PARAMETER(state);
+    DebugLog("SetAudioSystemEffectState called");
+    return S_OK;
+}
+
 HRESULT StepifyApo::GetApoNotificationRegistrationInfo(APO_NOTIFICATION_DESCRIPTOR** apoNotifications, DWORD* count) {
     DebugLog("GetApoNotificationRegistrationInfo called");
     if (count) *count = 0;

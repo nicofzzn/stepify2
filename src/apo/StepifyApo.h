@@ -24,9 +24,20 @@
 
 #ifndef STEPIFY_HAS_APO_NOTIFICATIONS
 // Minimal fallback for SDKs missing audioengineextensionapo.h.
+typedef enum AUDIO_SYSTEMEFFECT_STATE {
+    AUDIO_SYSTEMEFFECT_STATE_OFF = 0,
+    AUDIO_SYSTEMEFFECT_STATE_ON = 1
+} AUDIO_SYSTEMEFFECT_STATE;
+
+typedef struct AUDIO_SYSTEMEFFECT {
+    GUID id;
+    BOOL canSetState;
+    AUDIO_SYSTEMEFFECT_STATE state;
+} AUDIO_SYSTEMEFFECT;
+
 // IAudioProcessingObjectNotifications GUID: 56B0C76F-02FD-4B21-A52E-9F8219FC86E4
-typedef struct APO_NOTIFICATION_DESCRIPTOR {} APO_NOTIFICATION_DESCRIPTOR;
-typedef struct APO_NOTIFICATION {} APO_NOTIFICATION;
+typedef struct APO_NOTIFICATION_DESCRIPTOR { DWORD type; /* opaque placeholder */ } APO_NOTIFICATION_DESCRIPTOR;
+typedef struct APO_NOTIFICATION { DWORD type; /* opaque placeholder */ } APO_NOTIFICATION;
 MIDL_INTERFACE("56B0C76F-02FD-4B21-A52E-9F8219FC86E4")
 IAudioProcessingObjectNotifications : public IUnknown {
 public:
@@ -55,6 +66,10 @@ public:
 MIDL_INTERFACE("C58B31CD-FC6A-4255-BC1F-AD29BB0A4A17")
 IAudioSystemEffects3 : public IAudioSystemEffects2 {
 public:
+    virtual HRESULT STDMETHODCALLTYPE GetControllableSystemEffectsList(
+        AUDIO_SYSTEMEFFECT** effects, UINT* numEffects, HANDLE event) = 0;
+    virtual HRESULT STDMETHODCALLTYPE SetAudioSystemEffectState(
+        GUID effectId, AUDIO_SYSTEMEFFECT_STATE state) = 0;
 };
 #endif
 
@@ -134,6 +149,10 @@ public:
 
     // IAudioSystemEffects2
     STDMETHOD(GetEffectsList)(LPGUID* ppEffectsIds, UINT* pcEffects, HANDLE Event);
+
+    // IAudioSystemEffects3
+    STDMETHOD(GetControllableSystemEffectsList)(AUDIO_SYSTEMEFFECT** effects, UINT* numEffects, HANDLE event);
+    STDMETHOD(SetAudioSystemEffectState)(GUID effectId, AUDIO_SYSTEMEFFECT_STATE state);
 
     // IAudioProcessingObjectNotifications
     STDMETHOD(GetApoNotificationRegistrationInfo)(APO_NOTIFICATION_DESCRIPTOR** apoNotifications, DWORD* count);
