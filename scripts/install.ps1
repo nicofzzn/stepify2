@@ -274,7 +274,12 @@ try {
   $anyOk = $true
 } catch {
   Write-Warning "  Registry FxProperties write failed: $_"
-  Write-Warning "  The MMDevices endpoint key is often ACL-locked. Run the ACL grant command from the README/status output, then re-run install."
+  Write-Warning "  The MMDevices endpoint FxProperties key is often ACL-locked (even for Administrators)."
+  Write-Warning "  Grant Administrators FullControl on this key, then re-run install:"
+  Write-Warning "    $fxRegPath"
+  Write-Warning "  Elevated PowerShell (try this):"
+  Write-Warning "    `$p='$fxRegPath'; `$acl=Get-Acl `$p; `$rule=New-Object System.Security.AccessControl.RegistryAccessRule('BUILTIN\Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow'); `$acl.SetAccessRule(`$rule); Set-Acl `$p `$acl"
+  Write-Warning "  If Set-Acl fails with access denied, open regedit as Administrator, navigate to the key, and add Full Control for Administrators (you may need to take ownership first)."
 }
 
 if (-not $anyOk) {
