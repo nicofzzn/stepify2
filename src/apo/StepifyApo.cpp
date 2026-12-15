@@ -87,6 +87,12 @@ HRESULT StepifyApo::NonDelegatingQueryInterface(REFIID riid, void** ppv) {
     } else if (riid == __uuidof(IAudioProcessingObjectConfiguration)) {
         DebugLog("QI: IAudioProcessingObjectConfiguration");
         *ppv = static_cast<IAudioProcessingObjectConfiguration*>(this);
+    } else if (riid == __uuidof(IAudioSystemEffects3)) {
+        DebugLog("QI: IAudioSystemEffects3");
+        *ppv = static_cast<IAudioSystemEffects3*>(this);
+    } else if (riid == __uuidof(IAudioSystemEffects2)) {
+        DebugLog("QI: IAudioSystemEffects2");
+        *ppv = static_cast<IAudioSystemEffects2*>(this);
     } else if (riid == __uuidof(IAudioSystemEffects)) {
         DebugLog("QI: IAudioSystemEffects");
         *ppv = static_cast<IAudioSystemEffects*>(this);
@@ -115,6 +121,16 @@ HRESULT StepifyApo::GetLatency(HNSTIME* pTime) {
     if (!pTime) return E_POINTER;
     // No lookahead, no extra buffering: zero added latency.
     *pTime = 0;
+    return S_OK;
+}
+
+HRESULT StepifyApo::GetEffectsList(LPWSTR** ppEffectsIds, UINT* pcEffects, HANDLE Event) {
+    UNREFERENCED_PARAMETER(Event);
+    DebugLog("GetEffectsList called");
+    if (pcEffects) *pcEffects = 0;
+    if (ppEffectsIds) *ppEffectsIds = nullptr;
+    // No APO effect list (not a mode-effect with discoverable sub-effects).
+    // Returning S_OK with an empty list is safe.
     return S_OK;
 }
 

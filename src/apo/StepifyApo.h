@@ -16,6 +16,26 @@
 #include <audioapotypes.h>
 #include <audiomediatype.h>
 
+// IAudioSystemEffects2/3 may not be declared in older SDKs. Define minimal
+// compatible interfaces so we can QI for them on Windows 11.
+#ifndef __IAudioSystemEffects2_FWD_DEFINED__
+MIDL_INTERFACE("BA0C718F-4DED-49B7-BDD3-FABE28661211")
+IAudioSystemEffects2 : public IAudioSystemEffects {
+public:
+    virtual HRESULT STDMETHODCALLTYPE GetEffectsList(
+        LPWSTR **ppEffectsIds,
+        UINT *pcEffects,
+        HANDLE Event) = 0;
+};
+#endif
+
+#ifndef __IAudioSystemEffects3_FWD_DEFINED__
+MIDL_INTERFACE("C58B31CD-FC6A-4255-BC1F-AD29BB0A4A17")
+IAudioSystemEffects3 : public IAudioSystemEffects2 {
+public:
+};
+#endif
+
 namespace stepify {
 
 // {D3A8F9B2-6C1E-4A5D-9E7F-2B8C4D1A0F3E}
@@ -43,7 +63,7 @@ private:
 // APOProcess touches only the current buffer -> no added algorithmic latency.
 class StepifyApo : public IAudioProcessingObjectRT,
                    public IAudioProcessingObjectConfiguration,
-                   public IAudioSystemEffects {
+                   public IAudioSystemEffects3 {
 public:
     explicit StepifyApo(IUnknown* pUnkOuter);
     virtual ~StepifyApo();
@@ -88,6 +108,9 @@ public:
 
     // IAudioProcessingObject also requires Reset() in some SDK versions.
     STDMETHOD(Reset)();
+
+    // IAudioSystemEffects2
+    STDMETHOD(GetEffectsList)(LPWSTR** ppEffectsIds, UINT* pcEffects, HANDLE Event);
 
 private:
     void EnsureParamsOpen();
