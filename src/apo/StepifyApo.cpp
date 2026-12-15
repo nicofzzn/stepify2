@@ -24,6 +24,7 @@ extern "C" const GUID CLSID_StepifyApo = {
 
 StepifyApo::StepifyApo(IUnknown* pUnkOuter) : m_pUnkOuter(pUnkOuter) {
     m_params = Sanitize(Params{});
+    m_ndUnknown.SetOwner(this);
     // If not aggregated, delegate IUnknown to our own non-delegating implementation.
     if (!m_pUnkOuter) {
         m_pUnkOuter = &m_ndUnknown;

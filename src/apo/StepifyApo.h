@@ -80,15 +80,17 @@ private:
 
     class NonDelegatingUnknown : public IUnknown {
     public:
+        NonDelegatingUnknown() = default;
         explicit NonDelegatingUnknown(StepifyApo* owner) : m_owner(owner) {}
+        void SetOwner(StepifyApo* owner) { m_owner = owner; }
         STDMETHOD(QueryInterface)(REFIID riid, void** ppv);
         STDMETHOD_(ULONG, AddRef)();
         STDMETHOD_(ULONG, Release)();
     private:
-        StepifyApo* m_owner;
+        StepifyApo* m_owner = nullptr;
     };
 
-    NonDelegatingUnknown m_ndUnknown{this};
+    NonDelegatingUnknown m_ndUnknown;
     IUnknown* m_pUnkOuter = nullptr; // controlling unknown (self when not aggregated)
     LONG m_ref = 1;
 
