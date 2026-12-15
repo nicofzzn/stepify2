@@ -242,9 +242,25 @@ foreach ($propId in $propIds) {
 }
 
 # Write directly to the endpoint FxProperties registry key.
-# The MMDevices endpoint key name is the full endpoint ID (e.g. {0.0.0.00000000}.{guid}).
+# MMDevices key name can be the full endpoint ID or the short GUID depending on driver/system.
 try {
-  $fxRegPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$DeviceId\FxProperties"
+  $base = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
+  $shortGuid = $DeviceId
+  $lastDot = $DeviceId.LastIndexOf('.')
+  if ($lastDot -ge 0) { $shortGuid = $DeviceId.Substring($lastDot + 1) }
+
+  $candidates = @(
+    "$base\$DeviceId\FxProperties",
+    "$base\$shortGuid\FxProperties"
+  )
+  $fxRegPath = $null
+  foreach ($c in $candidates) {
+    $parent = Split-Path $c -Parent
+    if (Test-Path $c) { $fxRegPath = $c; break }
+    if ((-not $fxRegPath) -and (Test-Path $parent)) { $fxRegPath = $c }
+  }
+  if (-not $fxRegPath) { $fxRegPath = $candidates[0] }
+
   if (-not (Test-Path $fxRegPath)) {
     New-Item -Path $fxRegPath -Force | Out-Null
     Write-Host "  Created FxProperties key: $fxRegPath"
@@ -258,7 +274,7 @@ try {
   $anyOk = $true
 } catch {
   Write-Warning "  Registry FxProperties write failed: $_"
-  Write-Warning "  Make sure you are running as Administrator. If it still fails, the key ACL may be locked down (see status.ps1 output)."
+  Write-Warning "  The MMDevices endpoint key is often ACL-locked. Run the ACL grant command from the README/status output, then re-run install."
 }
 
 if (-not $anyOk) {
