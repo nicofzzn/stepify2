@@ -71,7 +71,7 @@ void ShowBalloon(const wchar_t* msg) {
 void SetSliderRange(HWND dlg, int id, int minVal, int maxVal, int page) {
     HWND h = GetDlgItem(dlg, id);
     SendMessageW(h, TBM_SETRANGE, TRUE, MAKELPARAM(minVal, maxVal));
-    SendMessageW(h, TBM_PAGESIZE, 0, page);
+    SendMessageW(h, TBM_SETPAGESIZE, 0, page);
 }
 
 void UpdateLabel(HWND dlg, int labelId, const wchar_t* fmt, double value) {

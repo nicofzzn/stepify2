@@ -3,9 +3,14 @@
 #include <algorithm>
 #include <new>
 #include <propidl.h>
-#include <functiondiscoverykeys_devpkey.h>
 
 using namespace stepify;
+
+namespace {
+// Local GUID to avoid ksmedia.lib/initguid linkage issues.
+const GUID KSDATAFORMAT_SUBTYPE_IEEE_FLOAT_LOCAL = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+const GUID KSDATAFORMAT_SUBTYPE_PCM_LOCAL = {0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+}
 
 namespace stepify {
 // {D3A8F9B2-6C1E-4A5D-9E7F-2B8C4D1A0F3E}
@@ -13,14 +18,7 @@ extern "C" const GUID CLSID_StepifyApo = {
     0xd3a8f9b2, 0x6c1e, 0x4a5d, {0x9e, 0x7f, 0x2b, 0x8c, 0x4d, 0x1a, 0xf, 0x3e}};
 }
 
-namespace {
-const GUID kEffectId = stepify::CLSID_StepifyApo;
 
-static float FrameRate(const UNCOMPRESSEDAUDIOFORMAT* f) {
-    return f ? static_cast<float>(f->dwSamplesPerSec) : 48000.0f;
-}
-
-} // namespace
 
 StepifyApo::StepifyApo() {
     m_params = Sanitize(Params{});
@@ -44,12 +42,6 @@ HRESULT StepifyApo::QueryInterface(REFIID riid, void** ppv) {
         *ppv = static_cast<IAudioProcessingObjectConfiguration*>(this);
     } else if (riid == __uuidof(IAudioSystemEffects)) {
         *ppv = static_cast<IAudioSystemEffects*>(this);
-    } else if (riid == __uuidof(IAudioSystemEffects2)) {
-        *ppv = static_cast<IAudioSystemEffects2*>(this);
-    } else if (riid == __uuidof(IAudioSystemEffects3)) {
-        *ppv = static_cast<IAudioSystemEffects3*>(this);
-    } else if (riid == __uuidof(IAudioProcessingObjectNotifications)) {
-        *ppv = static_cast<IAudioProcessingObjectNotifications*>(this);
     } else {
         return E_NOINTERFACE;
     }
@@ -80,7 +72,6 @@ HRESULT StepifyApo::GetLatency(HNSTIME* pTime) {
 HRESULT StepifyApo::Initialize(UINT32 cbDataSize, BYTE* pbyData) {
     UNREFERENCED_PARAMETER(cbDataSize);
     UNREFERENCED_PARAMETER(pbyData);
-    // Best-effort param store open (defaults are fine if this fails).
     EnsureParamsOpen();
     m_params = m_store.IsOpen() ? m_store.Read() : Sanitize(Params{});
     return S_OK;
@@ -93,7 +84,7 @@ void StepifyApo::EnsureParamsOpen() {
 }
 
 void StepifyApo::RefreshParamsIfDue() {
-    // Called on the RT thread. Poll every 64 buffers (~typical 10ms buffers => ~640ms).
+    // Called on the RT thread. Poll every 64 buffers.
     if ((m_processCounter++ & 63u) != 0u) return;
     EnsureParamsOpen();
     if (m_store.IsOpen()) {
@@ -103,40 +94,37 @@ void StepifyApo::RefreshParamsIfDue() {
 
 bool StepifyApo::IsFloat32Format(const UNCOMPRESSEDAUDIOFORMAT* fmt) {
     if (!fmt) return false;
-    return (fmt->guidFormatType == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT && fmt->dwBytesPerSample == 4 && fmt->wValidBitsPerSample == 32)
-        || (fmt->guidFormatType == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT && fmt->wBitsPerSample == 32);
+    return IsEqualGUID(fmt->guidFormatType, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT_LOCAL) &&
+           fmt->dwBytesPerSampleContainer == 4;
 }
 
 HRESULT StepifyApo::CloneFormat(const UNCOMPRESSEDAUDIOFORMAT* src, IAudioMediaType** ppDst) {
     if (!src || !ppDst) return E_POINTER;
     *ppDst = nullptr;
 
-    // Build a WAVEFORMATEXTENSIBLE from the uncompressed format and create an
-    // IAudioMediaType from it. This avoids depending on sample-only helpers.
     WAVEFORMATEXTENSIBLE wfx{};
     wfx.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
-    wfx.Format.nChannels = static_cast<WORD>(src->dwChannels);
-    wfx.Format.nSamplesPerSec = src->dwSamplesPerSec;
+    wfx.Format.nChannels = static_cast<WORD>(src->dwSamplesPerFrame);
+    wfx.Format.nSamplesPerSec = static_cast<DWORD>(src->fFramesPerSecond);
     wfx.Format.wBitsPerSample = static_cast<WORD>(src->dwBytesPerSampleContainer * 8);
-    wfx.Format.nBlockAlign = static_cast<WORD>(src->dwSamplesPerFrame * src->dwBytesPerSample);
-    wfx.Format.nAvgBytesPerSec = src->dwSamplesPerSec * wfx.Format.nBlockAlign;
+    wfx.Format.nBlockAlign = static_cast<WORD>(src->dwSamplesPerFrame * src->dwBytesPerSampleContainer);
+    wfx.Format.nAvgBytesPerSec = wfx.Format.nSamplesPerSec * wfx.Format.nBlockAlign;
     wfx.Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
-    wfx.Samples.wValidBitsPerSample = src->wValidBitsPerSample;
+    wfx.Samples.wValidBitsPerSample = static_cast<WORD>(src->dwValidBitsPerSample);
     wfx.dwChannelMask = src->dwChannelMask;
     wfx.SubFormat = src->guidFormatType;
 
-    return CreateAudioMediaType(reinterpret_cast<const WAVEFORMATEX*>(&wfx), sizeof(WAVEFORMATEXTENSIBLE),
-                                reinterpret_cast<IAudioMediaType**>(ppDst));
+    return CreateAudioMediaType(reinterpret_cast<const WAVEFORMATEX*>(&wfx), sizeof(WAVEFORMATEXTENSIBLE), ppDst);
 }
 
 bool StepifyApo::FormatsMatch(const UNCOMPRESSEDAUDIOFORMAT* a, const UNCOMPRESSEDAUDIOFORMAT* b) {
     if (!a || !b) return false;
-    return a->guidFormatType == b->guidFormatType &&
-           a->dwSamplesPerSec == b->dwSamplesPerSec &&
-           a->dwChannels == b->dwChannels &&
-           a->dwBytesPerSample == b->dwBytesPerSample &&
-           a->wBitsPerSample == b->wBitsPerSample &&
-           a->dwSamplesPerFrame == b->dwSamplesPerFrame;
+    return IsEqualGUID(a->guidFormatType, b->guidFormatType) &&
+           a->fFramesPerSecond == b->fFramesPerSecond &&
+           a->dwSamplesPerFrame == b->dwSamplesPerFrame &&
+           a->dwBytesPerSampleContainer == b->dwBytesPerSampleContainer &&
+           a->dwValidBitsPerSample == b->dwValidBitsPerSample &&
+           a->dwChannelMask == b->dwChannelMask;
 }
 
 HRESULT StepifyApo::IsInputFormatSupported(IAudioMediaType* pOppositeFormat,
@@ -146,27 +134,24 @@ HRESULT StepifyApo::IsInputFormatSupported(IAudioMediaType* pOppositeFormat,
     if (!pRequestedInputFormat) return E_POINTER;
     if (ppSupportedInputFormat) *ppSupportedInputFormat = nullptr;
 
-    const UNCOMPRESSEDAUDIOFORMAT* in = pRequestedInputFormat->GetUncompressedAudioFormat();
-    if (!in) return E_INVALIDARG;
+    UNCOMPRESSEDAUDIOFORMAT in{};
+    HRESULT hr = pRequestedInputFormat->GetUncompressedAudioFormat(&in);
+    if (FAILED(hr)) return hr;
 
     // We operate on the Windows audio engine mix format: IEEE float32.
-    if (IsFloat32Format(in)) {
+    if (IsFloat32Format(&in)) {
         if (ppSupportedInputFormat) {
-            return CloneFormat(in, ppSupportedInputFormat);
+            return CloneFormat(&in, ppSupportedInputFormat);
         }
         return S_OK;
     }
 
     // Suggest float32 with the same channel/rate layout.
     if (ppSupportedInputFormat) {
-        UNCOMPRESSEDAUDIOFORMAT suggested = *in;
-        suggested.guidFormatType = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
-        suggested.wBitsPerSample = 32;
-        suggested.wValidBitsPerSample = 32;
-        suggested.dwBytesPerSample = 4;
+        UNCOMPRESSEDAUDIOFORMAT suggested = in;
+        suggested.guidFormatType = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT_LOCAL;
+        suggested.dwValidBitsPerSample = 32;
         suggested.dwBytesPerSampleContainer = 4;
-        suggested.dwSamplesPerFrame = suggested.dwChannels;
-        suggested.dwAvgBytesPerSec = suggested.dwSamplesPerSec * suggested.dwSamplesPerFrame * 4;
         return CloneFormat(&suggested, ppSupportedInputFormat);
     }
     return S_FALSE;
@@ -179,21 +164,24 @@ HRESULT StepifyApo::IsOutputFormatSupported(IAudioMediaType* pOppositeFormat,
     if (!pOppositeFormat || !pRequestedOutputFormat) return E_POINTER;
     if (ppSupportedOutputFormat) *ppSupportedOutputFormat = nullptr;
 
-    const UNCOMPRESSEDAUDIOFORMAT* opposite = pOppositeFormat->GetUncompressedAudioFormat();
-    const UNCOMPRESSEDAUDIOFORMAT* requested = pRequestedOutputFormat->GetUncompressedAudioFormat();
-    if (!opposite || !requested) return E_INVALIDARG;
+    UNCOMPRESSEDAUDIOFORMAT opposite{};
+    UNCOMPRESSEDAUDIOFORMAT requested{};
+    HRESULT hr = pOppositeFormat->GetUncompressedAudioFormat(&opposite);
+    if (FAILED(hr)) return hr;
+    hr = pRequestedOutputFormat->GetUncompressedAudioFormat(&requested);
+    if (FAILED(hr)) return hr;
 
     // Require float32 (mix format) and matching layout.
-    if (IsFloat32Format(opposite) && FormatsMatch(opposite, requested)) {
+    if (IsFloat32Format(&opposite) && FormatsMatch(&opposite, &requested)) {
         if (ppSupportedOutputFormat) {
-            return CloneFormat(requested, ppSupportedOutputFormat);
+            return CloneFormat(&requested, ppSupportedOutputFormat);
         }
         return S_OK;
     }
 
     // Suggest the opposite (input) format.
     if (ppSupportedOutputFormat) {
-        return CloneFormat(opposite, ppSupportedOutputFormat);
+        return CloneFormat(&opposite, ppSupportedOutputFormat);
     }
     return S_FALSE;
 }
@@ -207,36 +195,32 @@ HRESULT StepifyApo::GetInputChannelCount(UINT32* pu32ChannelCount) {
 
 HRESULT StepifyApo::GetRegistrationProperties(APO_REG_PROPERTIES** ppRegProps) {
     if (!ppRegProps) return E_POINTER;
-    *ppRegProps = nullptr;
-    // The audio engine uses registry properties; returning none is acceptable
-    // when registration is done via registry. Keep this minimal.
-    return E_NOTIMPL;
+    // Return a minimal registration properties block. The engine primarily uses
+    // registry entries, but some callers expect this to succeed.
+    const size_t size = sizeof(APO_REG_PROPERTIES);
+    auto* props = static_cast<APO_REG_PROPERTIES*>(CoTaskMemAlloc(size));
+    if (!props) return E_OUTOFMEMORY;
+    std::memset(props, 0, size);
+    props->clsid = CLSID_StepifyApo;
+    props->Flags = APO_FLAG_INPLACE;
+    *ppRegProps = props;
+    return S_OK;
 }
 
-HRESULT StepifyApo::CalcInputFrames(UINT32 u32OutputFrameCount, UINT32* pu32InputFrameCount) {
-    if (!pu32InputFrameCount) return E_POINTER;
+UINT32 StepifyApo::CalcInputFrames(UINT32 u32OutputFrameCount) {
     // 1:1, no lookahead / no latency.
-    *pu32InputFrameCount = u32OutputFrameCount;
-    return S_OK;
+    return u32OutputFrameCount;
 }
 
-HRESULT StepifyApo::CalcOutputFrames(UINT32 u32InputFrameCount, UINT32* pu32OutputFrameCount) {
-    if (!pu32OutputFrameCount) return E_POINTER;
-    *pu32OutputFrameCount = u32InputFrameCount;
-    return S_OK;
-}
-
-HRESULT StepifyApo::Reset() {
-    m_compressor.Reset();
-    m_compressor.Prepare(m_sampleRate);
-    return S_OK;
+UINT32 StepifyApo::CalcOutputFrames(UINT32 u32InputFrameCount) {
+    return u32InputFrameCount;
 }
 
 HRESULT StepifyApo::LockForProcess(UINT32 u32NumInputConnections,
                                    APO_CONNECTION_DESCRIPTOR** ppInputConnections,
                                    UINT32 u32NumOutputConnections,
                                    APO_CONNECTION_DESCRIPTOR** ppOutputConnections) {
-    if (m_locked) return APOERR_ALREADY_LOCKED;
+    if (m_locked) return E_FAIL;
     if (u32NumInputConnections != 1 || u32NumOutputConnections != 1) return E_INVALIDARG;
     if (!ppInputConnections || !ppOutputConnections || !ppInputConnections[0] || !ppOutputConnections[0]) {
         return E_POINTER;
@@ -246,16 +230,20 @@ HRESULT StepifyApo::LockForProcess(UINT32 u32NumInputConnections,
     auto* outConn = ppOutputConnections[0];
     if (!inConn->pFormat || !outConn->pFormat) return E_POINTER;
 
-    const UNCOMPRESSEDAUDIOFORMAT* inFmt = inConn->pFormat->GetUncompressedAudioFormat();
-    const UNCOMPRESSEDAUDIOFORMAT* outFmt = outConn->pFormat->GetUncompressedAudioFormat();
-    if (!inFmt || !outFmt) return E_INVALIDARG;
-    if (!IsFloat32Format(inFmt) || !FormatsMatch(inFmt, outFmt)) return APOERR_FORMAT_NOT_SUPPORTED;
+    UNCOMPRESSEDAUDIOFORMAT inFmt{};
+    UNCOMPRESSEDAUDIOFORMAT outFmt{};
+    HRESULT hr = inConn->pFormat->GetUncompressedAudioFormat(&inFmt);
+    if (FAILED(hr)) return hr;
+    hr = outConn->pFormat->GetUncompressedAudioFormat(&outFmt);
+    if (FAILED(hr)) return hr;
+
+    if (!IsFloat32Format(&inFmt) || !FormatsMatch(&inFmt, &outFmt)) return E_INVALIDARG;
 
     // Cache format.
-    m_channelCount = inFmt->dwChannels;
-    m_sampleRate = FrameRate(inFmt);
-    m_bytesPerSample = inFmt->dwBytesPerSample;
-    m_isFloat = IsFloat32Format(inFmt);
+    m_channelCount = inFmt.dwSamplesPerFrame;
+    m_sampleRate = static_cast<float>(inFmt.fFramesPerSecond);
+    m_bytesPerSample = inFmt.dwBytesPerSampleContainer;
+    m_isFloat = IsFloat32Format(&inFmt);
 
     m_compressor.Reset();
     m_compressor.Prepare(m_sampleRate);
@@ -263,7 +251,7 @@ HRESULT StepifyApo::LockForProcess(UINT32 u32NumInputConnections,
     EnsureParamsOpen();
     m_params = m_store.IsOpen() ? m_store.Read() : Sanitize(Params{});
 
-    // Hold references to formats (optional, but tidy).
+    // Hold references to formats.
     if (m_inputFormat) { m_inputFormat->Release(); m_inputFormat = nullptr; }
     if (m_outputFormat) { m_outputFormat->Release(); m_outputFormat = nullptr; }
     m_inputFormat = inConn->pFormat;
@@ -280,6 +268,17 @@ HRESULT StepifyApo::UnlockForProcess(void) {
     if (m_inputFormat) { m_inputFormat->Release(); m_inputFormat = nullptr; }
     if (m_outputFormat) { m_outputFormat->Release(); m_outputFormat = nullptr; }
     return S_OK;
+}
+
+void StepifyApo::CopyBuffer(const APO_CONNECTION_PROPERTY* inProp, APO_CONNECTION_PROPERTY* outProp,
+                            UINT32 frameCount, UINT32 bytesPerFrame) {
+    if (!inProp || !outProp) return;
+    const size_t bytes = static_cast<size_t>(frameCount) * bytesPerFrame;
+    const void* src = reinterpret_cast<const void*>(static_cast<uintptr_t>(inProp->pBuffer));
+    void* dst = reinterpret_cast<void*>(static_cast<uintptr_t>(outProp->pBuffer));
+    if (src != dst && bytes > 0) {
+        std::memcpy(dst, src, bytes);
+    }
 }
 
 void StepifyApo::APOProcess(UINT32 u32NumInputConnections,
@@ -301,25 +300,28 @@ void StepifyApo::APOProcess(UINT32 u32NumInputConnections,
 
     // Propagate buffer state.
     outProp->u32ValidFrameCount = validFrames;
-    outProp->u32BufferFlags = bufferFlags;
+    outProp->u32BufferFlags = static_cast<APO_BUFFER_FLAGS>(bufferFlags);
 
     if (bufferFlags & BUFFER_INVALID) {
         return;
     }
+
+    const UINT32 bytesPerFrame = m_channelCount * m_bytesPerSample;
+
     if (bufferFlags & BUFFER_SILENT) {
         // Silence in, silence out. If out-of-place, zero the output.
         if (outProp->pBuffer != inProp->pBuffer) {
-            std::memset(outProp->pBuffer, 0,
-                        static_cast<size_t>(validFrames) * m_channelCount * m_bytesPerSample);
+            void* dst = reinterpret_cast<void*>(static_cast<uintptr_t>(outProp->pBuffer));
+            std::memset(dst, 0, static_cast<size_t>(validFrames) * bytesPerFrame);
         }
         return;
     }
 
     RefreshParamsIfDue();
 
-    const bool bypass = (!m_effectEnabled) || (!m_params.enabled) || (!m_isFloat) || (m_bytesPerSample != 4);
-    float* outSamples = reinterpret_cast<float*>(outProp->pBuffer);
-    const float* inSamples = reinterpret_cast<const float*>(inProp->pBuffer);
+    const bool bypass = (!m_params.enabled) || (!m_isFloat) || (m_bytesPerSample != 4);
+    float* outSamples = reinterpret_cast<float*>(static_cast<uintptr_t>(outProp->pBuffer));
+    const float* inSamples = reinterpret_cast<const float*>(static_cast<uintptr_t>(inProp->pBuffer));
     const size_t sampleCount = static_cast<size_t>(validFrames) * m_channelCount;
 
     if (bypass) {
@@ -335,47 +337,4 @@ void StepifyApo::APOProcess(UINT32 u32NumInputConnections,
     }
 
     m_compressor.Process(outSamples, static_cast<int>(validFrames), static_cast<int>(m_channelCount), m_params);
-}
-
-HRESULT StepifyApo::GetControllableSystemEffectsList(AUDIO_SYSTEMEFFECT** effects, UINT* numEffects, HANDLE event) {
-    UNREFERENCED_PARAMETER(event);
-    if (!effects || !numEffects) return E_POINTER;
-    *effects = nullptr;
-    *numEffects = 0;
-
-    // Expose a single controllable effect so Windows 11 can show/toggle it.
-    auto* list = static_cast<AUDIO_SYSTEMEFFECT*>(CoTaskMemAlloc(sizeof(AUDIO_SYSTEMEFFECT)));
-    if (!list) return E_OUTOFMEMORY;
-    std::memset(list, 0, sizeof(AUDIO_SYSTEMEFFECT));
-    list->id = kEffectId;
-    list->canSetState = TRUE;
-    list->state = m_effectEnabled ? AUDIO_SYSTEMEFFECT_STATE_ON : AUDIO_SYSTEMEFFECT_STATE_OFF;
-
-    // Set a friendly display name.
-    // AUDIO_SYSTEMEFFECT in recent SDKs has a 'displayName' (PWSTR) or similar.
-    // To remain tolerant across SDK variants, we only set required fields above.
-
-    *effects = list;
-    *numEffects = 1;
-    return S_OK;
-}
-
-HRESULT StepifyApo::SetAudioSystemEffectState(GUID effectId, AUDIO_SYSTEMEFFECT_STATE state) {
-    if (effectId != kEffectId) return E_NOTFOUND;
-    m_effectEnabled = (state == AUDIO_SYSTEMEFFECT_STATE_ON);
-    return S_OK;
-}
-
-HRESULT StepifyApo::GetApoNotificationRegistrationInfo(
-    APO_NOTIFICATION_DESCRIPTOR** apoNotifications, DWORD* count) {
-    // No endpoint/property notifications. We poll the shared mapping.
-    if (!apoNotifications || !count) return E_POINTER;
-    *apoNotifications = nullptr;
-    *count = 0;
-    return S_OK;
-}
-
-void StepifyApo::HandleNotification(APO_NOTIFICATION* apoNotification) {
-    UNREFERENCED_PARAMETER(apoNotification);
-    // No-op.
 }

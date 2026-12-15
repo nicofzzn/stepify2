@@ -26,8 +26,7 @@ extern "C" const GUID CLSID_StepifyApo;
 // APOProcess touches only the current buffer -> no added algorithmic latency.
 class StepifyApo : public IAudioProcessingObjectRT,
                    public IAudioProcessingObjectConfiguration,
-                   public IAudioSystemEffects3,
-                   public IAudioProcessingObjectNotifications {
+                   public IAudioSystemEffects {
 public:
     StepifyApo();
     virtual ~StepifyApo();
@@ -44,7 +43,7 @@ public:
                                       IAudioMediaType* pRequestedInputFormat,
                                       IAudioMediaType** ppSupportedInputFormat) override;
     STDMETHOD(IsOutputFormatSupported)(IAudioMediaType* pOppositeFormat,
-                                       IAudioMediaType* pRequestedInputFormat,
+                                       IAudioMediaType* pRequestedOutputFormat,
                                        IAudioMediaType** ppSupportedOutputFormat) override;
     STDMETHOD(GetInputChannelCount)(UINT32* pu32ChannelCount) override;
 
@@ -53,10 +52,9 @@ public:
                                  APO_CONNECTION_PROPERTY** ppInputConnections,
                                  UINT32 u32NumOutputConnections,
                                  APO_CONNECTION_PROPERTY** ppOutputConnections) override;
+    STDMETHOD_(UINT32, CalcInputFrames)(UINT32 u32OutputFrameCount) override;
+    STDMETHOD_(UINT32, CalcOutputFrames)(UINT32 u32InputFrameCount) override;
     STDMETHOD(GetRegistrationProperties)(APO_REG_PROPERTIES** ppRegProps) override;
-    STDMETHOD(CalcInputFrames)(UINT32 u32OutputFrameCount, UINT32* pu32InputFrameCount) override;
-    STDMETHOD(CalcOutputFrames)(UINT32 u32InputFrameCount, UINT32* pu32OutputFrameCount) override;
-    STDMETHOD(Reset)() override;
 
     // IAudioProcessingObjectConfiguration
     STDMETHOD(LockForProcess)(UINT32 u32NumInputConnections,
@@ -65,21 +63,14 @@ public:
                               APO_CONNECTION_DESCRIPTOR** ppOutputConnections) override;
     STDMETHOD(UnlockForProcess)(void) override;
 
-    // IAudioSystemEffects3
-    STDMETHOD(GetControllableSystemEffectsList)(AUDIO_SYSTEMEFFECT** effects, UINT* numEffects, HANDLE event) override;
-    STDMETHOD(SetAudioSystemEffectState)(GUID effectId, AUDIO_SYSTEMEFFECT_STATE state) override;
-
-    // IAudioProcessingObjectNotifications
-    STDMETHOD(GetApoNotificationRegistrationInfo)(
-        APO_NOTIFICATION_DESCRIPTOR** apoNotifications, DWORD* count) override;
-    STDMETHOD_(void, HandleNotification)(APO_NOTIFICATION* apoNotification) override;
-
 private:
     void EnsureParamsOpen();
     void RefreshParamsIfDue();
     static bool IsFloat32Format(const UNCOMPRESSEDAUDIOFORMAT* fmt);
     static HRESULT CloneFormat(const UNCOMPRESSEDAUDIOFORMAT* src, IAudioMediaType** ppDst);
     static bool FormatsMatch(const UNCOMPRESSEDAUDIOFORMAT* a, const UNCOMPRESSEDAUDIOFORMAT* b);
+    static void CopyBuffer(const APO_CONNECTION_PROPERTY* inProp, APO_CONNECTION_PROPERTY* outProp,
+                           UINT32 frameCount, UINT32 bytesPerFrame);
 
     LONG m_ref = 1;
 
@@ -95,7 +86,6 @@ private:
     UINT32 m_channelCount = 2;
     UINT32 m_bytesPerSample = 4;
     float m_sampleRate = 48000.0f;
-    bool m_effectEnabled = true; // via IAudioSystemEffects3 state
 
     uint32_t m_processCounter = 0;
 };

@@ -26,12 +26,8 @@ target_link_libraries(StepifyApo PRIVATE
   ole32
   oleaut32
   uuid
-  propsys
   ksuser
   avrt
-  mfplat
-  mfuuid
-  mmdevapi
 )
 
 set_target_properties(StepifyApo PROPERTIES
