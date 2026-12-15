@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <new>
+#include <objbase.h>
 #include <propidl.h>
 
 using namespace stepify;
@@ -62,6 +63,14 @@ ULONG StepifyNonDelegatingUnknown::Release() {
     return m_owner->NonDelegatingRelease();
 }
 
+static void LogGuid(const char* label, REFIID riid) {
+    wchar_t wbuf[64] = {};
+    StringFromGUID2(riid, wbuf, 64);
+    char buf[64] = {};
+    WideCharToMultiByte(CP_ACP, 0, wbuf, -1, buf, sizeof(buf), nullptr, nullptr);
+    DebugLog("%s %s", label, buf);
+}
+
 // Non-delegating IUnknown: real implementation.
 HRESULT StepifyApo::NonDelegatingQueryInterface(REFIID riid, void** ppv) {
     if (!ppv) return E_POINTER;
@@ -69,14 +78,20 @@ HRESULT StepifyApo::NonDelegatingQueryInterface(REFIID riid, void** ppv) {
 
     if (riid == __uuidof(IUnknown)) {
         *ppv = static_cast<IUnknown*>(&m_ndUnknown);
-    } else if (riid == __uuidof(IAudioProcessingObject) ||
-               riid == __uuidof(IAudioProcessingObjectRT)) {
+    } else if (riid == __uuidof(IAudioProcessingObject)) {
+        DebugLog("QI: IAudioProcessingObject");
+        *ppv = static_cast<IAudioProcessingObjectRT*>(this);
+    } else if (riid == __uuidof(IAudioProcessingObjectRT)) {
+        DebugLog("QI: IAudioProcessingObjectRT");
         *ppv = static_cast<IAudioProcessingObjectRT*>(this);
     } else if (riid == __uuidof(IAudioProcessingObjectConfiguration)) {
+        DebugLog("QI: IAudioProcessingObjectConfiguration");
         *ppv = static_cast<IAudioProcessingObjectConfiguration*>(this);
     } else if (riid == __uuidof(IAudioSystemEffects)) {
+        DebugLog("QI: IAudioSystemEffects");
         *ppv = static_cast<IAudioSystemEffects*>(this);
     } else {
+        LogGuid("QI: unsupported", riid);
         return E_NOINTERFACE;
     }
 
@@ -154,7 +169,13 @@ HRESULT StepifyApo::IsInputFormatSupported(IAudioMediaType* pOppositeFormat,
 
     UNCOMPRESSEDAUDIOFORMAT in{};
     HRESULT hr = pRequestedInputFormat->GetUncompressedAudioFormat(&in);
-    if (FAILED(hr)) return hr;
+    if (FAILED(hr)) {
+        DebugLog("IsInputFormatSupported: GetUncompressedAudioFormat hr=0x%08lx", static_cast<unsigned long>(hr));
+        return hr;
+    }
+
+    DebugLog("IsInputFormatSupported: tag=%08x ch=%u rate=%u bits=%u container=%u",
+             in.guidFormatType.Data1, in.dwSamplesPerFrame, in.fFramesPerSecond, in.dwValidBitsPerSample, in.dwBytesPerSampleContainer);
 
     // We operate on the Windows audio engine mix format: IEEE float32.
     if (IsFloat32Format(&in)) {
@@ -162,12 +183,14 @@ HRESULT StepifyApo::IsInputFormatSupported(IAudioMediaType* pOppositeFormat,
             *ppSupportedInputFormat = pRequestedInputFormat;
             (*ppSupportedInputFormat)->AddRef();
         }
+        DebugLog("IsInputFormatSupported: accepted (float32)");
         return S_OK;
     }
 
     // We can't construct a suggested media type without audiomediatype helpers.
     // Returning S_FALSE with no suggestion is acceptable; the engine will
     // typically propose float32 (the system mix format) which we accept.
+    DebugLog("IsInputFormatSupported: rejected (not float32), returning S_FALSE");
     return S_FALSE;
 }
 
@@ -181,9 +204,19 @@ HRESULT StepifyApo::IsOutputFormatSupported(IAudioMediaType* pOppositeFormat,
     UNCOMPRESSEDAUDIOFORMAT opposite{};
     UNCOMPRESSEDAUDIOFORMAT requested{};
     HRESULT hr = pOppositeFormat->GetUncompressedAudioFormat(&opposite);
-    if (FAILED(hr)) return hr;
+    if (FAILED(hr)) {
+        DebugLog("IsOutputFormatSupported: opposite GetUncompressedAudioFormat hr=0x%08lx", static_cast<unsigned long>(hr));
+        return hr;
+    }
     hr = pRequestedOutputFormat->GetUncompressedAudioFormat(&requested);
-    if (FAILED(hr)) return hr;
+    if (FAILED(hr)) {
+        DebugLog("IsOutputFormatSupported: requested GetUncompressedAudioFormat hr=0x%08lx", static_cast<unsigned long>(hr));
+        return hr;
+    }
+
+    DebugLog("IsOutputFormatSupported: opp(tag=%08x ch=%u rate=%u) req(tag=%08x ch=%u rate=%u)",
+             opposite.guidFormatType.Data1, opposite.dwSamplesPerFrame, opposite.fFramesPerSecond,
+             requested.guidFormatType.Data1, requested.dwSamplesPerFrame, requested.fFramesPerSecond);
 
     // Require float32 (mix format) and matching layout.
     if (IsFloat32Format(&opposite) && FormatsMatch(&opposite, &requested)) {
@@ -191,6 +224,7 @@ HRESULT StepifyApo::IsOutputFormatSupported(IAudioMediaType* pOppositeFormat,
             *ppSupportedOutputFormat = pRequestedOutputFormat;
             (*ppSupportedOutputFormat)->AddRef();
         }
+        DebugLog("IsOutputFormatSupported: accepted");
         return S_OK;
     }
 
@@ -199,6 +233,7 @@ HRESULT StepifyApo::IsOutputFormatSupported(IAudioMediaType* pOppositeFormat,
         *ppSupportedOutputFormat = pOppositeFormat;
         (*ppSupportedOutputFormat)->AddRef();
     }
+    DebugLog("IsOutputFormatSupported: suggesting opposite (S_FALSE)");
     return S_FALSE;
 }
 
@@ -243,8 +278,12 @@ HRESULT StepifyApo::LockForProcess(UINT32 u32NumInputConnections,
                                    APO_CONNECTION_DESCRIPTOR** ppInputConnections,
                                    UINT32 u32NumOutputConnections,
                                    APO_CONNECTION_DESCRIPTOR** ppOutputConnections) {
-    if (m_locked) return E_FAIL;
-    if (u32NumInputConnections != 1 || u32NumOutputConnections != 1) return E_INVALIDARG;
+    DebugLog("LockForProcess called: inConn=%u outConn=%u", u32NumInputConnections, u32NumOutputConnections);
+    if (m_locked) { DebugLog("LockForProcess: already locked"); return E_FAIL; }
+    if (u32NumInputConnections != 1 || u32NumOutputConnections != 1) {
+        DebugLog("LockForProcess: bad connection counts");
+        return E_INVALIDARG;
+    }
     if (!ppInputConnections || !ppOutputConnections || !ppInputConnections[0] || !ppOutputConnections[0]) {
         return E_POINTER;
     }
@@ -260,7 +299,12 @@ HRESULT StepifyApo::LockForProcess(UINT32 u32NumInputConnections,
     hr = outConn->pFormat->GetUncompressedAudioFormat(&outFmt);
     if (FAILED(hr)) return hr;
 
-    if (!IsFloat32Format(&inFmt) || !FormatsMatch(&inFmt, &outFmt)) return E_INVALIDARG;
+    if (!IsFloat32Format(&inFmt) || !FormatsMatch(&inFmt, &outFmt)) {
+        DebugLog("LockForProcess: format reject float=%d match=%d tag=%08x ch=%u rate=%u bits=%u",
+                 IsFloat32Format(&inFmt) ? 1 : 0, FormatsMatch(&inFmt, &outFmt) ? 1 : 0,
+                 inFmt.guidFormatType.Data1, inFmt.dwSamplesPerFrame, inFmt.fFramesPerSecond, inFmt.dwValidBitsPerSample);
+        return E_INVALIDARG;
+    }
 
     // Cache format.
     m_channelCount = inFmt.dwSamplesPerFrame;
