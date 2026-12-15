@@ -117,6 +117,29 @@ foreach ($propId in ($names.Keys | Sort-Object)) {
   Write-Host ("  {0,2} {1,-40} = {2}{3}" -f $propId, $names[$propId], $display, $mark)
 }
 
+# Also check FxProperties registry directly
+try {
+  $endpointGuid = $DeviceId
+  $lastDot = $endpointGuid.LastIndexOf('.')
+  if ($lastDot -ge 0) { $endpointGuid = $endpointGuid.Substring($lastDot + 1) }
+  $fxRegPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$endpointGuid\FxProperties"
+  Write-Host "`nFxProperties registry ($fxRegPath):"
+  if (Test-Path $fxRegPath) {
+    $props = Get-ItemProperty -Path $fxRegPath
+    $found = $false
+    foreach ($p in $props.PSObject.Properties) {
+      if ($p.Name -like "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}*") {
+        $found = $true
+        $mark = if ($p.Value -and $p.Value.ToString().ToUpper() -eq $clsid.ToUpper()) { "  [MATCH]" } else { "" }
+        Write-Host "  $($p.Name) = $($p.Value)$mark"
+      }
+    }
+    if (-not $found) { Write-Host "  (no FX property values found)" }
+  } else {
+    Write-Host "  (key not found)"
+  }
+} catch { Write-Warning "  Could not read FxProperties registry: $_" }
+
 $log = "C:\ProgramData\Stepify\StepifyApo.log"
 Write-Host "`nLog file:"
 if (Test-Path $log) {

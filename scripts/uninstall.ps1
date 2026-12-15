@@ -129,10 +129,27 @@ Write-Host "Clearing endpoint FX properties..."
 foreach ($propId in $propIds) {
   try {
     [StepifyAudio.AudioUtil]::ClearProperty($DeviceId, $fxFmt, [uint32]$propId)
-    Write-Host "  pid $propId cleared"
+    Write-Host "  pid $propId cleared (IPropertyStore)"
   } catch {
-    Write-Warning "  pid $propId failed: $_"
+    Write-Warning "  pid $propId IPropertyStore failed: $_"
   }
+}
+
+# Also clear registry FxProperties directly.
+try {
+  $endpointGuid = $DeviceId
+  $lastDot = $endpointGuid.LastIndexOf('.')
+  if ($lastDot -ge 0) { $endpointGuid = $endpointGuid.Substring($lastDot + 1) }
+  $fxRegPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$endpointGuid\FxProperties"
+  if (Test-Path $fxRegPath) {
+    foreach ($propId in $propIds) {
+      $valueName = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$propId"
+      Remove-ItemProperty -Path $fxRegPath -Name $valueName -ErrorAction SilentlyContinue
+      Write-Host "  reg $valueName removed"
+    }
+  }
+} catch {
+  Write-Warning "  Registry FxProperties clear failed: $_"
 }
 
 Write-Host "Unregistering APO COM server: $DllPath"
