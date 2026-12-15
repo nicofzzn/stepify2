@@ -29,7 +29,14 @@ function Assert-Admin {
 }
 
 function Ensure-AudioHelperType {
-  if ("StepifyAudioFx.AudioUtil" -as [type]) { return }
+  $required = @('GetDefaultRenderId', 'ClearProperty')
+  $type = "StepifyAudioFx.AudioUtil" -as [type]
+  if ($type) {
+    $missing = @($required | Where-Object { -not $type.GetMethod($_) })
+    if ($missing.Count -eq 0) { return }
+    throw ("An older StepifyAudioFx.AudioUtil type is already loaded in this PowerShell session (missing: {0}). " +
+           "Open a NEW elevated PowerShell window and run the script again. (PowerShell cannot replace a loaded .NET type.)") -f ($missing -join ', ')
+  }
   Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;

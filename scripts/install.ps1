@@ -38,7 +38,14 @@ function Assert-Admin {
 }
 
 function Ensure-AudioHelperType {
-  if ("StepifyAudioFx.AudioUtil" -as [type]) { return }
+  $required = @('GetDefaultRenderId', 'GetDeviceFriendlyName', 'GetStringProperty', 'SetStringProperty', 'ClearProperty')
+  $type = "StepifyAudioFx.AudioUtil" -as [type]
+  if ($type) {
+    $missing = @($required | Where-Object { -not $type.GetMethod($_) })
+    if ($missing.Count -eq 0) { return }
+    throw ("An older StepifyAudioFx.AudioUtil type is already loaded in this PowerShell session (missing: {0}). " +
+           "Open a NEW elevated PowerShell window and run the script again. (PowerShell cannot replace a loaded .NET type.)") -f ($missing -join ', ')
+  }
   Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -234,7 +241,8 @@ $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
 $propIds = @(1, 2, 6, 7, 13, 14, 15, 18, 19)
 
 Write-Host "Setting endpoint FX properties to $clsid"
-$anyOk = $false
+$anyIPropOk = $false
+$ipropFailures = @()
 foreach ($propId in $propIds) {
   try {
     $old = [StepifyAudioFx.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
@@ -243,16 +251,26 @@ foreach ($propId in $propIds) {
     $readBack = [StepifyAudioFx.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
     if ($readBack -and $readBack.ToUpper() -eq $clsid.ToUpper()) {
       Write-Host "  pid $propId -> $readBack (IPropertyStore) [OK]"
-      $anyOk = $true
+      $anyIPropOk = $true
     } else {
       $shown = $readBack
       if (-not $shown) { $shown = "(empty/not set)" }
       Write-Warning "  pid $propId IPropertyStore readback mismatch: $shown (write did not stick)"
+      $ipropFailures += "pid ${propId}: readback mismatch ($shown)"
     }
   } catch {
     Write-Warning "  pid $propId IPropertyStore failed: $_"
+    $ipropFailures += "pid ${propId}: $_"
   }
 }
+
+# The IPropertyStore view is the authoritative one the audio engine uses.
+# Fail fast if nothing stuck there; registry-only writes are not sufficient.
+if (-not $anyIPropOk) {
+  throw ("No endpoint FX properties could be written via IPropertyStore. The APO will NOT be attached. " +
+         "Open a NEW elevated PowerShell window and re-run. Details: " + ($ipropFailures -join '; '))
+}
+$anyOk = $true
 
 # Write directly to the endpoint FxProperties registry key.
 # MMDevices key name can be the full endpoint ID or the short GUID depending on driver/system.
