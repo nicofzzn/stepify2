@@ -98,23 +98,11 @@ bool StepifyApo::IsFloat32Format(const UNCOMPRESSEDAUDIOFORMAT* fmt) {
            fmt->dwBytesPerSampleContainer == 4;
 }
 
-HRESULT StepifyApo::CloneFormat(const UNCOMPRESSEDAUDIOFORMAT* src, IAudioMediaType** ppDst) {
-    if (!src || !ppDst) return E_POINTER;
-    *ppDst = nullptr;
-
-    WAVEFORMATEXTENSIBLE wfx{};
-    wfx.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
-    wfx.Format.nChannels = static_cast<WORD>(src->dwSamplesPerFrame);
-    wfx.Format.nSamplesPerSec = static_cast<DWORD>(src->fFramesPerSecond);
-    wfx.Format.wBitsPerSample = static_cast<WORD>(src->dwBytesPerSampleContainer * 8);
-    wfx.Format.nBlockAlign = static_cast<WORD>(src->dwSamplesPerFrame * src->dwBytesPerSampleContainer);
-    wfx.Format.nAvgBytesPerSec = wfx.Format.nSamplesPerSec * wfx.Format.nBlockAlign;
-    wfx.Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
-    wfx.Samples.wValidBitsPerSample = static_cast<WORD>(src->dwValidBitsPerSample);
-    wfx.dwChannelMask = src->dwChannelMask;
-    wfx.SubFormat = src->guidFormatType;
-
-    return CreateAudioMediaType(reinterpret_cast<const WAVEFORMATEX*>(&wfx), sizeof(WAVEFORMATEXTENSIBLE), ppDst);
+HRESULT StepifyApo::CloneFormat(const UNCOMPRESSEDAUDIOFORMAT* /*src*/, IAudioMediaType** ppDst) {
+    // Avoid linking against audiomediatype.lib (name/availability varies across SDKs).
+    // We don't propose alternative formats; we only accept the engine's float32 mix format.
+    if (ppDst) *ppDst = nullptr;
+    return E_NOTIMPL;
 }
 
 bool StepifyApo::FormatsMatch(const UNCOMPRESSEDAUDIOFORMAT* a, const UNCOMPRESSEDAUDIOFORMAT* b) {
@@ -141,19 +129,15 @@ HRESULT StepifyApo::IsInputFormatSupported(IAudioMediaType* pOppositeFormat,
     // We operate on the Windows audio engine mix format: IEEE float32.
     if (IsFloat32Format(&in)) {
         if (ppSupportedInputFormat) {
-            return CloneFormat(&in, ppSupportedInputFormat);
+            *ppSupportedInputFormat = pRequestedInputFormat;
+            (*ppSupportedInputFormat)->AddRef();
         }
         return S_OK;
     }
 
-    // Suggest float32 with the same channel/rate layout.
-    if (ppSupportedInputFormat) {
-        UNCOMPRESSEDAUDIOFORMAT suggested = in;
-        suggested.guidFormatType = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT_LOCAL;
-        suggested.dwValidBitsPerSample = 32;
-        suggested.dwBytesPerSampleContainer = 4;
-        return CloneFormat(&suggested, ppSupportedInputFormat);
-    }
+    // We can't construct a suggested media type without audiomediatype helpers.
+    // Returning S_FALSE with no suggestion is acceptable; the engine will
+    // typically propose float32 (the system mix format) which we accept.
     return S_FALSE;
 }
 
@@ -174,14 +158,16 @@ HRESULT StepifyApo::IsOutputFormatSupported(IAudioMediaType* pOppositeFormat,
     // Require float32 (mix format) and matching layout.
     if (IsFloat32Format(&opposite) && FormatsMatch(&opposite, &requested)) {
         if (ppSupportedOutputFormat) {
-            return CloneFormat(&requested, ppSupportedOutputFormat);
+            *ppSupportedOutputFormat = pRequestedOutputFormat;
+            (*ppSupportedOutputFormat)->AddRef();
         }
         return S_OK;
     }
 
-    // Suggest the opposite (input) format.
+    // Suggest the opposite (input) format by returning it.
     if (ppSupportedOutputFormat) {
-        return CloneFormat(&opposite, ppSupportedOutputFormat);
+        *ppSupportedOutputFormat = pOppositeFormat;
+        (*ppSupportedOutputFormat)->AddRef();
     }
     return S_FALSE;
 }

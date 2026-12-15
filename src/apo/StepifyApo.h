@@ -70,7 +70,6 @@ private:
     void EnsureParamsOpen();
     void RefreshParamsIfDue();
     static bool IsFloat32Format(const UNCOMPRESSEDAUDIOFORMAT* fmt);
-    static HRESULT CloneFormat(const UNCOMPRESSEDAUDIOFORMAT* src, IAudioMediaType** ppDst);
     static bool FormatsMatch(const UNCOMPRESSEDAUDIOFORMAT* a, const UNCOMPRESSEDAUDIOFORMAT* b);
 
     LONG m_ref = 1;
