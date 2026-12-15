@@ -207,6 +207,13 @@ HRESULT StepifyApo::GetRegistrationProperties(APO_REG_PROPERTIES** ppRegProps) {
     return S_OK;
 }
 
+HRESULT StepifyApo::Reset() {
+    m_compressor.Reset();
+    m_compressor.Prepare(m_sampleRate);
+    m_processCounter = 0;
+    return S_OK;
+}
+
 UINT32 StepifyApo::CalcInputFrames(UINT32 u32OutputFrameCount) {
     // 1:1, no lookahead / no latency.
     return u32OutputFrameCount;

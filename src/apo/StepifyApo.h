@@ -21,8 +21,8 @@ namespace stepify {
 // {D3A8F9B2-6C1E-4A5D-9E7F-2B8C4D1A0F3E}
 extern "C" const GUID CLSID_StepifyApo;
 
-// Self-contained APO implementation (no dependency on the SDK sample base class).
-// Implements a no-lookahead loudness-equalization compressor as a system effect.
+// Self-contained APO implementation.
+// No-lookahead loudness-equalization compressor as a system effect (SFX).
 // APOProcess touches only the current buffer -> no added algorithmic latency.
 class StepifyApo : public IAudioProcessingObjectRT,
                    public IAudioProcessingObjectConfiguration,
@@ -32,36 +32,39 @@ public:
     virtual ~StepifyApo();
 
     // IUnknown
-    STDMETHOD(QueryInterface)(REFIID riid, void** ppv) override;
-    STDMETHOD_(ULONG, AddRef)() override;
-    STDMETHOD_(ULONG, Release)() override;
+    STDMETHOD(QueryInterface)(REFIID riid, void** ppv);
+    STDMETHOD_(ULONG, AddRef)();
+    STDMETHOD_(ULONG, Release)();
 
     // IAudioProcessingObject
-    STDMETHOD(GetLatency)(HNSTIME* pTime) override;
-    STDMETHOD(Initialize)(UINT32 cbDataSize, BYTE* pbyData) override;
+    STDMETHOD(GetLatency)(HNSTIME* pTime);
+    STDMETHOD(Initialize)(UINT32 cbDataSize, BYTE* pbyData);
     STDMETHOD(IsInputFormatSupported)(IAudioMediaType* pOppositeFormat,
                                       IAudioMediaType* pRequestedInputFormat,
-                                      IAudioMediaType** ppSupportedInputFormat) override;
+                                      IAudioMediaType** ppSupportedInputFormat);
     STDMETHOD(IsOutputFormatSupported)(IAudioMediaType* pOppositeFormat,
                                        IAudioMediaType* pRequestedOutputFormat,
-                                       IAudioMediaType** ppSupportedOutputFormat) override;
-    STDMETHOD(GetInputChannelCount)(UINT32* pu32ChannelCount) override;
+                                       IAudioMediaType** ppSupportedOutputFormat);
+    STDMETHOD(GetInputChannelCount)(UINT32* pu32ChannelCount);
 
     // IAudioProcessingObjectRT
     STDMETHOD_(void, APOProcess)(UINT32 u32NumInputConnections,
                                  APO_CONNECTION_PROPERTY** ppInputConnections,
                                  UINT32 u32NumOutputConnections,
-                                 APO_CONNECTION_PROPERTY** ppOutputConnections) override;
-    STDMETHOD_(UINT32, CalcInputFrames)(UINT32 u32OutputFrameCount) override;
-    STDMETHOD_(UINT32, CalcOutputFrames)(UINT32 u32InputFrameCount) override;
-    STDMETHOD(GetRegistrationProperties)(APO_REG_PROPERTIES** ppRegProps) override;
+                                 APO_CONNECTION_PROPERTY** ppOutputConnections);
+    STDMETHOD_(UINT32, CalcInputFrames)(UINT32 u32OutputFrameCount);
+    STDMETHOD_(UINT32, CalcOutputFrames)(UINT32 u32InputFrameCount);
+    STDMETHOD(GetRegistrationProperties)(APO_REG_PROPERTIES** ppRegProps);
 
     // IAudioProcessingObjectConfiguration
     STDMETHOD(LockForProcess)(UINT32 u32NumInputConnections,
                               APO_CONNECTION_DESCRIPTOR** ppInputConnections,
                               UINT32 u32NumOutputConnections,
-                              APO_CONNECTION_DESCRIPTOR** ppOutputConnections) override;
-    STDMETHOD(UnlockForProcess)(void) override;
+                              APO_CONNECTION_DESCRIPTOR** ppOutputConnections);
+    STDMETHOD(UnlockForProcess)(void);
+
+    // IAudioProcessingObject also requires Reset() in some SDK versions.
+    STDMETHOD(Reset)();
 
 private:
     void EnsureParamsOpen();
@@ -69,8 +72,6 @@ private:
     static bool IsFloat32Format(const UNCOMPRESSEDAUDIOFORMAT* fmt);
     static HRESULT CloneFormat(const UNCOMPRESSEDAUDIOFORMAT* src, IAudioMediaType** ppDst);
     static bool FormatsMatch(const UNCOMPRESSEDAUDIOFORMAT* a, const UNCOMPRESSEDAUDIOFORMAT* b);
-    static void CopyBuffer(const APO_CONNECTION_PROPERTY* inProp, APO_CONNECTION_PROPERTY* outProp,
-                           UINT32 frameCount, UINT32 bytesPerFrame);
 
     LONG m_ref = 1;
 

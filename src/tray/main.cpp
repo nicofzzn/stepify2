@@ -155,7 +155,7 @@ void InitSliders(HWND dlg) {
 
 void ShowMainDialog(HWND owner);
 
-INT_PTR CALLBACK MainDlgProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM lParam) {
+INT_PTR CALLBACK MainDlgProc(HWND dlg, UINT msg, WPARAM wParam, LPARAM /*lParam*/) {
     switch (msg) {
     case WM_INITDIALOG: {
         g_hDlg = dlg;
