@@ -1,5 +1,7 @@
 #include "StepifyApo.h"
 
+#include "common/DebugLog.h"
+
 #include <new>
 #include <windows.h>
 #include <objbase.h>
@@ -37,19 +39,21 @@ public:
         if (!ppv) return E_POINTER;
         *ppv = nullptr;
 
-        // APOs can be aggregated by the audio engine.
-        if (pUnkOuter && riid != __uuidof(IUnknown)) {
+        // This APO does not support COM aggregation. The audio engine may
+        // request aggregation; return CLASS_E_NOAGGREGATION per COM rules.
+        if (pUnkOuter != nullptr) {
+            DebugLog("CreateInstance: rejected aggregation (outer=%p)", pUnkOuter);
             return CLASS_E_NOAGGREGATION;
         }
 
-        if (pUnkOuter != nullptr) {
-            // Aggregation not supported by this simple implementation.
-            return CLASS_E_NOAGGREGATION;
-        }
         auto* apo = new (std::nothrow) StepifyApo();
-        if (!apo) return E_OUTOFMEMORY;
+        if (!apo) {
+            DebugLog("CreateInstance: out of memory");
+            return E_OUTOFMEMORY;
+        }
 
         HRESULT hr = apo->QueryInterface(riid, ppv);
+        DebugLog("CreateInstance: QI hr=0x%08lx", static_cast<unsigned long>(hr));
         apo->Release();
         return hr;
     }

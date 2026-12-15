@@ -123,7 +123,7 @@ if (-not $DeviceId) { $DeviceId = [StepifyAudioFx.AudioUtil]::GetDefaultRenderId
 Write-Host "Target render endpoint: $DeviceId"
 
 $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
-$propIds = @(1, 2, 6, 7, 13, 14, 15)
+$propIds = @(1, 2, 6, 7, 13, 14, 15, 18, 19)
 
 Write-Host "Clearing endpoint FX properties..."
 foreach ($propId in $propIds) {
@@ -135,17 +135,22 @@ foreach ($propId in $propIds) {
   }
 }
 
-# Also clear registry FxProperties directly.
+# Also clear registry FxProperties directly (both full-ID and short-GUID key forms).
 try {
   $endpointGuid = $DeviceId
   $lastDot = $endpointGuid.LastIndexOf('.')
   if ($lastDot -ge 0) { $endpointGuid = $endpointGuid.Substring($lastDot + 1) }
-  $fxRegPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$endpointGuid\FxProperties"
-  if (Test-Path $fxRegPath) {
-    foreach ($propId in $propIds) {
-      $valueName = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$propId"
-      Remove-ItemProperty -Path $fxRegPath -Name $valueName -ErrorAction SilentlyContinue
-      Write-Host "  reg $valueName removed"
+  $candidates = @(
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$DeviceId\FxProperties",
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$endpointGuid\FxProperties"
+  ) | Select-Object -Unique
+  foreach ($fxRegPath in $candidates) {
+    if (Test-Path $fxRegPath) {
+      foreach ($propId in $propIds) {
+        $valueName = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$propId"
+        Remove-ItemProperty -Path $fxRegPath -Name $valueName -ErrorAction SilentlyContinue
+        Write-Host "  reg $valueName removed ($fxRegPath)"
+      }
     }
   }
 } catch {

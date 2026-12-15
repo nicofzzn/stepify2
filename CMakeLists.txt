@@ -8,6 +8,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if(MSVC)
   add_compile_options(/W4 /permissive- /DUNICODE /D_UNICODE)
   add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
+  # Link the MSVC runtime statically so the APO can load on systems without
+  # the matching VC++ runtime installed (the audio engine must be able to
+  # load this DLL inside audiodg).
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
 option(STEPIFY_ENABLE_LOG "Enable APO debug logging to C:/ProgramData/Stepify/StepifyApo.log" ON)
