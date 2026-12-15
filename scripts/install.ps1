@@ -86,7 +86,7 @@ function Set-EndpointFxProperty {
   param(
     [string]$EndpointId,
     [Guid]$FmtId,
-    [uint32]$Pid,
+    [uint32]$PropertyId,
     [string]$ClsidString
   )
 
@@ -130,7 +130,7 @@ namespace Stepify2 {
     public void Clear() { if (vt == 31 && p != IntPtr.Zero) Marshal.FreeCoTaskMem(p); p = IntPtr.Zero; vt = 0; }
   }
   public static class Fx {
-    public static void Set(string deviceId, Guid fmtid, uint pid, string value) {
+    public static void Set(string deviceId, Guid fmtid, uint propertyId, string value) {
       var enumObj = (IMMDeviceEnumerator)(new MMDeviceEnumerator());
       IMMDevice device;
       int hr = enumObj.GetDevice(deviceId, out device);
@@ -138,7 +138,7 @@ namespace Stepify2 {
       IPropertyStore store;
       hr = device.OpenPropertyStore(2 /*STGM_READWRITE*/, out store); // STGM_READWRITE = 2
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
-      PROPERTYKEY key = new PROPERTYKEY(fmtid, pid);
+      PROPERTYKEY key = new PROPERTYKEY(fmtid, propertyId);
       PROPVARIANT pv = PROPVARIANT.FromString(value);
       try {
         hr = store.SetValue(ref key, ref pv);
@@ -178,8 +178,8 @@ Write-Host "Target render endpoint: $DeviceId"
 # We set the common post-mix keys. On Win11 these are the typical ones for system effects.
 $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
 Write-Host "Setting endpoint FX properties to $clsid"
-Set-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -Pid 1 -ClsidString $clsid   # PostMixEffectClsid
-Set-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -Pid 2 -ClsidString $clsid   # PostMixEffectCommonClsid (common)
+Set-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -PropertyId 1 -ClsidString $clsid   # PostMixEffectClsid
+Set-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -PropertyId 2 -ClsidString $clsid   # PostMixEffectCommonClsid (common)
 
 # Also mark effect as present in FxProperties (best-effort; ignore failures on systems that don't use it).
 try {

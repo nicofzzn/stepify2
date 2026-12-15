@@ -59,13 +59,13 @@ namespace StepifyU2 {
   [StructLayout(LayoutKind.Sequential)] public struct PROPERTYKEY { public Guid fmtid; public uint pid; public PROPERTYKEY(Guid f, uint p){fmtid=f;pid=p;} }
   [StructLayout(LayoutKind.Sequential)] public struct PROPVARIANT { public ushort vt; public ushort r1; public ushort r2; public ushort r3; public IntPtr p; public int p2; }
   public static class Fx {
-    public static void Clear(string deviceId, Guid fmtid, uint pid) {
+    public static void Clear(string deviceId, Guid fmtid, uint propertyId) {
       var enumObj = (IMMDeviceEnumerator)(new MMDeviceEnumerator());
       IMMDevice device; int hr = enumObj.GetDevice(deviceId, out device);
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
       IPropertyStore store; hr = device.OpenPropertyStore(2, out store);
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
-      PROPERTYKEY key = new PROPERTYKEY(fmtid, pid);
+      PROPERTYKEY key = new PROPERTYKEY(fmtid, propertyId);
       PROPVARIANT pv = new PROPVARIANT(); pv.vt = 0; // VT_EMPTY
       hr = store.SetValue(ref key, ref pv);
       if (hr != 0) Marshal.ThrowExceptionForHR(hr);
@@ -89,8 +89,8 @@ $clsid = "{D3A8F9B2-6C1E-4A5D-9E7F-2B8C4D1A0F3E}"
 
 # Clear only if it matches our CLSID (best-effort). For simplicity we clear the keys.
 Write-Host "Clearing endpoint FX properties (PostMix)..."
-try { Clear-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -Pid 1 } catch { Write-Warning $_ }
-try { Clear-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -Pid 2 } catch { Write-Warning $_ }
+try { Clear-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -PropertyId 1 } catch { Write-Warning $_ }
+try { Clear-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -PropertyId 2 } catch { Write-Warning $_ }
 
 Write-Host "Unregistering APO COM server: $DllPath"
 $proc = Start-Process -FilePath regsvr32.exe -ArgumentList @('/u', '/s', $DllPath) -Wait -PassThru
