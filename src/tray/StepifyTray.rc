@@ -1,0 +1,40 @@
+#include <windows.h>
+#include "resource.h"
+
+IDI_STEPIFY ICON "..\\..\\assets\\app.ico"
+
+IDD_MAIN DIALOGEX 0, 0, 260, 240
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Stepify Loudness Equalization"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    CONTROL         "Enable loudness equalization",IDC_ENABLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,10,150,10
+
+    LTEXT           "Threshold (dB)",-1,12,30,70,8
+    CONTROL         "",IDC_THRESHOLD_SLIDER,"msctls_trackbar32",TBS_AUTOTICKS | WS_TABSTOP,90,28,120,14
+    LTEXT           "-24 dB",IDC_THRESHOLD_LABEL,214,30,40,8
+
+    LTEXT           "Ratio",-1,12,52,70,8
+    CONTROL         "",IDC_RATIO_SLIDER,"msctls_trackbar32",TBS_AUTOTICKS | WS_TABSTOP,90,50,120,14
+    LTEXT           "4.0:1",IDC_RATIO_LABEL,214,52,40,8
+
+    LTEXT           "Knee (dB)",-1,12,74,70,8
+    CONTROL         "",IDC_KNEE_SLIDER,"msctls_trackbar32",TBS_AUTOTICKS | WS_TABSTOP,90,72,120,14
+    LTEXT           "6 dB",IDC_KNEE_LABEL,214,74,40,8
+
+    LTEXT           "Attack (ms)",-1,12,96,70,8
+    CONTROL         "",IDC_ATTACK_SLIDER,"msctls_trackbar32",TBS_AUTOTICKS | WS_TABSTOP,90,94,120,14
+    LTEXT           "10 ms",IDC_ATTACK_LABEL,214,96,40,8
+
+    LTEXT           "Release (ms)",-1,12,118,70,8
+    CONTROL         "",IDC_RELEASE_SLIDER,"msctls_trackbar32",TBS_AUTOTICKS | WS_TABSTOP,90,116,120,14
+    LTEXT           "150 ms",IDC_RELEASE_LABEL,214,118,40,8
+
+    LTEXT           "Makeup (dB)",-1,12,140,70,8
+    CONTROL         "",IDC_MAKEUP_SLIDER,"msctls_trackbar32",TBS_AUTOTICKS | WS_TABSTOP,90,138,120,14
+    LTEXT           "0 dB",IDC_MAKEUP_LABEL,214,140,40,8
+
+    PUSHBUTTON      "Reset defaults",IDC_RESET,12,168,70,16
+    LTEXT           "System-wide (APO). No added delay.",IDC_STATUS,92,172,160,10
+    DEFPUSHBUTTON   "Close",IDCANCEL,198,214,50,14
+END
