@@ -50,15 +50,15 @@ ULONG StepifyApo::Release() {
     return m_pUnkOuter->Release();
 }
 
-HRESULT StepifyApo::NonDelegatingUnknown::QueryInterface(REFIID riid, void** ppv) {
+HRESULT StepifyNonDelegatingUnknown::QueryInterface(REFIID riid, void** ppv) {
     return m_owner->NonDelegatingQueryInterface(riid, ppv);
 }
 
-ULONG StepifyApo::NonDelegatingUnknown::AddRef() {
+ULONG StepifyNonDelegatingUnknown::AddRef() {
     return m_owner->NonDelegatingAddRef();
 }
 
-ULONG StepifyApo::NonDelegatingUnknown::Release() {
+ULONG StepifyNonDelegatingUnknown::Release() {
     return m_owner->NonDelegatingRelease();
 }
 

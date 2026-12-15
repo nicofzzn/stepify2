@@ -21,6 +21,23 @@ namespace stepify {
 // {D3A8F9B2-6C1E-4A5D-9E7F-2B8C4D1A0F3E}
 extern "C" const GUID CLSID_StepifyApo;
 
+class StepifyApo;
+
+// Non-delegating IUnknown for COM aggregation support. The audio engine may
+// create APOs as aggregated objects; in that case we must expose a
+// non-delegating IUnknown and forward delegating QI/AddRef/Release to the outer.
+class StepifyNonDelegatingUnknown : public IUnknown {
+public:
+    StepifyNonDelegatingUnknown() = default;
+    explicit StepifyNonDelegatingUnknown(StepifyApo* owner) : m_owner(owner) {}
+    void SetOwner(StepifyApo* owner) { m_owner = owner; }
+    STDMETHOD(QueryInterface)(REFIID riid, void** ppv);
+    STDMETHOD_(ULONG, AddRef)();
+    STDMETHOD_(ULONG, Release)();
+private:
+    StepifyApo* m_owner = nullptr;
+};
+
 // Self-contained APO implementation.
 // No-lookahead loudness-equalization compressor as a system effect (SFX).
 // APOProcess touches only the current buffer -> no added algorithmic latency.
@@ -40,7 +57,7 @@ public:
     HRESULT NonDelegatingQueryInterface(REFIID riid, void** ppv);
     ULONG NonDelegatingAddRef();
     ULONG NonDelegatingRelease();
-    IUnknown* NonDelegatingUnknown() { return &m_ndUnknown; }
+    IUnknown* GetNonDelegatingUnknown() { return &m_ndUnknown; }
 
     // IAudioProcessingObject
     STDMETHOD(GetLatency)(HNSTIME* pTime);
@@ -78,19 +95,7 @@ private:
     static bool IsFloat32Format(const UNCOMPRESSEDAUDIOFORMAT* fmt);
     static bool FormatsMatch(const UNCOMPRESSEDAUDIOFORMAT* a, const UNCOMPRESSEDAUDIOFORMAT* b);
 
-    class NonDelegatingUnknown : public IUnknown {
-    public:
-        NonDelegatingUnknown() = default;
-        explicit NonDelegatingUnknown(StepifyApo* owner) : m_owner(owner) {}
-        void SetOwner(StepifyApo* owner) { m_owner = owner; }
-        STDMETHOD(QueryInterface)(REFIID riid, void** ppv);
-        STDMETHOD_(ULONG, AddRef)();
-        STDMETHOD_(ULONG, Release)();
-    private:
-        StepifyApo* m_owner = nullptr;
-    };
-
-    NonDelegatingUnknown m_ndUnknown;
+    StepifyNonDelegatingUnknown m_ndUnknown;
     IUnknown* m_pUnkOuter = nullptr; // controlling unknown (self when not aggregated)
     LONG m_ref = 1;
 
