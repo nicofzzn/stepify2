@@ -215,7 +215,14 @@ $clsid = "{D3A8F9B2-6C1E-4A5D-9E7F-2B8C4D1A0F3E}"
 if (-not $DeviceId) {
   $DeviceId = [StepifyAudioFx.AudioUtil]::GetDefaultRenderId()
 }
-$name = [StepifyAudioFx.AudioUtil]::GetDeviceFriendlyName($DeviceId)
+$name = $DeviceId
+try {
+  # GetDeviceFriendlyName may be missing if an older StepifyAudioFx.AudioUtil type
+  # was loaded earlier in this same PowerShell session (Add-Type can't replace it).
+  $name = [StepifyAudioFx.AudioUtil]::GetDeviceFriendlyName($DeviceId)
+} catch {
+  $name = $DeviceId
+}
 Write-Host "Target render endpoint: $name"
 Write-Host "Endpoint ID: $DeviceId"
 
