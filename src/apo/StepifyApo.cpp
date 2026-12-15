@@ -277,17 +277,6 @@ HRESULT StepifyApo::UnlockForProcess(void) {
     return S_OK;
 }
 
-void StepifyApo::CopyBuffer(const APO_CONNECTION_PROPERTY* inProp, APO_CONNECTION_PROPERTY* outProp,
-                            UINT32 frameCount, UINT32 bytesPerFrame) {
-    if (!inProp || !outProp) return;
-    const size_t bytes = static_cast<size_t>(frameCount) * bytesPerFrame;
-    const void* src = reinterpret_cast<const void*>(static_cast<uintptr_t>(inProp->pBuffer));
-    void* dst = reinterpret_cast<void*>(static_cast<uintptr_t>(outProp->pBuffer));
-    if (src != dst && bytes > 0) {
-        std::memcpy(dst, src, bytes);
-    }
-}
-
 void StepifyApo::APOProcess(UINT32 u32NumInputConnections,
                             APO_CONNECTION_PROPERTY** ppInputConnections,
                             UINT32 u32NumOutputConnections,
