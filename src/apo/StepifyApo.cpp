@@ -96,6 +96,9 @@ HRESULT StepifyApo::NonDelegatingQueryInterface(REFIID riid, void** ppv) {
     } else if (riid == __uuidof(IAudioSystemEffects)) {
         DebugLog("QI: IAudioSystemEffects");
         *ppv = static_cast<IAudioSystemEffects*>(this);
+    } else if (riid == __uuidof(IAudioProcessingObjectNotifications)) {
+        DebugLog("QI: IAudioProcessingObjectNotifications");
+        *ppv = static_cast<IAudioProcessingObjectNotifications*>(this);
     } else {
         LogGuid("QI: unsupported", riid);
         return E_NOINTERFACE;
@@ -132,6 +135,19 @@ HRESULT StepifyApo::GetEffectsList(LPGUID* ppEffectsIds, UINT* pcEffects, HANDLE
     // No APO effect list (not a mode-effect with discoverable sub-effects).
     // Returning S_OK with an empty list is safe.
     return S_OK;
+}
+
+HRESULT StepifyApo::GetApoNotificationRegistrationInfo(APO_NOTIFICATION_DESCRIPTOR** apoNotifications, DWORD* count) {
+    DebugLog("GetApoNotificationRegistrationInfo called");
+    if (count) *count = 0;
+    if (apoNotifications) *apoNotifications = nullptr;
+    // No notifications requested. We read params via shared-memory polling.
+    return S_OK;
+}
+
+void StepifyApo::HandleNotification(APO_NOTIFICATION* apoNotification) {
+    UNREFERENCED_PARAMETER(apoNotification);
+    // No-op: we registered for no notifications.
 }
 
 HRESULT StepifyApo::Initialize(UINT32 cbDataSize, BYTE* pbyData) {

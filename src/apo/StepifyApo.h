@@ -15,6 +15,28 @@
 #include <audioenginebaseapo.h>
 #include <audioapotypes.h>
 #include <audiomediatype.h>
+#if defined(__has_include)
+#  if __has_include(<audioengineextensionapo.h>)
+#    include <audioengineextensionapo.h>
+#    define STEPIFY_HAS_APO_NOTIFICATIONS 1
+#  endif
+#endif
+
+#ifndef STEPIFY_HAS_APO_NOTIFICATIONS
+// Minimal fallback for SDKs missing audioengineextensionapo.h.
+// IAudioProcessingObjectNotifications GUID: 56B0C76F-02FD-4B21-A52E-9F8219FC86E4
+typedef struct APO_NOTIFICATION_DESCRIPTOR {} APO_NOTIFICATION_DESCRIPTOR;
+typedef struct APO_NOTIFICATION {} APO_NOTIFICATION;
+MIDL_INTERFACE("56B0C76F-02FD-4B21-A52E-9F8219FC86E4")
+IAudioProcessingObjectNotifications : public IUnknown {
+public:
+    virtual HRESULT STDMETHODCALLTYPE GetApoNotificationRegistrationInfo(
+        APO_NOTIFICATION_DESCRIPTOR** apoNotifications,
+        DWORD* count) = 0;
+    virtual void STDMETHODCALLTYPE HandleNotification(
+        APO_NOTIFICATION* apoNotification) = 0;
+};
+#endif
 
 // IAudioSystemEffects2/3 may not be declared in older SDKs. Define minimal
 // compatible interfaces so we can QI for them on Windows 11.
@@ -63,7 +85,8 @@ private:
 // APOProcess touches only the current buffer -> no added algorithmic latency.
 class StepifyApo : public IAudioProcessingObjectRT,
                    public IAudioProcessingObjectConfiguration,
-                   public IAudioSystemEffects3 {
+                   public IAudioSystemEffects3,
+                   public IAudioProcessingObjectNotifications {
 public:
     explicit StepifyApo(IUnknown* pUnkOuter);
     virtual ~StepifyApo();
@@ -111,6 +134,10 @@ public:
 
     // IAudioSystemEffects2
     STDMETHOD(GetEffectsList)(LPGUID* ppEffectsIds, UINT* pcEffects, HANDLE Event);
+
+    // IAudioProcessingObjectNotifications
+    STDMETHOD(GetApoNotificationRegistrationInfo)(APO_NOTIFICATION_DESCRIPTOR** apoNotifications, DWORD* count);
+    STDMETHOD_(void, HandleNotification)(APO_NOTIFICATION* apoNotification);
 
 private:
     void EnsureParamsOpen();
