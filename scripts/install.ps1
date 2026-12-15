@@ -162,8 +162,8 @@ $DllPath = (Resolve-Path $DllPath).Path
 if (-not (Test-Path $DllPath)) { throw "DLL not found: $DllPath" }
 
 Write-Host "Registering APO COM server: $DllPath"
-& regsvr32.exe /s $DllPath
-if ($LASTEXITCODE -ne 0) { throw "regsvr32 failed with exit code $LASTEXITCODE" }
+$proc = Start-Process -FilePath regsvr32.exe -ArgumentList @('/s', $DllPath) -Wait -PassThru
+if ($proc.ExitCode -ne 0) { throw "regsvr32 failed with exit code $($proc.ExitCode)" }
 
 $clsid = "{D3A8F9B2-6C1E-4A5D-9E7F-2B8C4D1A0F3E}"
 

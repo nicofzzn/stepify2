@@ -93,8 +93,8 @@ try { Clear-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -Pid 1 } catc
 try { Clear-EndpointFxProperty -EndpointId $DeviceId -FmtId $fxFmt -Pid 2 } catch { Write-Warning $_ }
 
 Write-Host "Unregistering APO COM server: $DllPath"
-& regsvr32.exe /u /s $DllPath
-if ($LASTEXITCODE -ne 0) { throw "regsvr32 /u failed with exit code $LASTEXITCODE" }
+$proc = Start-Process -FilePath regsvr32.exe -ArgumentList @('/u', '/s', $DllPath) -Wait -PassThru
+if ($proc.ExitCode -ne 0) { throw "regsvr32 /u failed with exit code $($proc.ExitCode)" }
 
 Write-Host "Restarting Windows Audio service..."
 Restart-Service -Name Audiosrv -Force -ErrorAction Stop
