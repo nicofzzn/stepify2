@@ -143,6 +143,16 @@ try {
     $altPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$shortGuid\FxProperties"
     if (Test-Path $altPath) {
       Write-Host "  (alt key exists: $altPath)"
+      $props2 = Get-ItemProperty -Path $altPath
+      $found2 = $false
+      foreach ($p in $props2.PSObject.Properties) {
+        if ($p.Name -like "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}*") {
+          $found2 = $true
+          $mark = if ($p.Value -and $p.Value.ToString().ToUpper() -eq $clsid.ToUpper()) { "  [MATCH]" } else { "" }
+          Write-Host "    $($p.Name) = $($p.Value)$mark"
+        }
+      }
+      if (-not $found2) { Write-Host "    (no FX property values found)" }
     }
   }
 } catch { Write-Warning "  Could not read FxProperties registry: $_" }

@@ -234,8 +234,14 @@ foreach ($propId in $propIds) {
     if ($old) { Write-Host "  pid $propId current: $old" }
     [StepifyAudioFx.AudioUtil]::SetStringProperty($DeviceId, $fxFmt, [uint32]$propId, $clsid)
     $readBack = [StepifyAudioFx.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
-    Write-Host "  pid $propId -> $readBack (IPropertyStore)"
-    $anyOk = $true
+    if ($readBack -and $readBack.ToUpper() -eq $clsid.ToUpper()) {
+      Write-Host "  pid $propId -> $readBack (IPropertyStore) [OK]"
+      $anyOk = $true
+    } else {
+      $shown = $readBack
+      if (-not $shown) { $shown = "(empty/not set)" }
+      Write-Warning "  pid $propId IPropertyStore readback mismatch: $shown (write did not stick)"
+    }
   } catch {
     Write-Warning "  pid $propId IPropertyStore failed: $_"
   }
@@ -275,11 +281,10 @@ try {
 } catch {
   Write-Warning "  Registry FxProperties write failed: $_"
   Write-Warning "  The MMDevices endpoint FxProperties key is often ACL-locked (even for Administrators)."
-  Write-Warning "  Grant Administrators FullControl on this key, then re-run install:"
-  Write-Warning "    $fxRegPath"
-  Write-Warning "  Elevated PowerShell (try this):"
-  Write-Warning "    `$p='$fxRegPath'; `$acl=Get-Acl `$p; `$rule=New-Object System.Security.AccessControl.RegistryAccessRule('BUILTIN\Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow'); `$acl.SetAccessRule(`$rule); Set-Acl `$p `$acl"
-  Write-Warning "  If Set-Acl fails with access denied, open regedit as Administrator, navigate to the key, and add Full Control for Administrators (you may need to take ownership first)."
+  Write-Warning "  This is usually non-fatal because the IPropertyStore writes above already succeeded."
+  Write-Warning "  If you need the registry mirror, grant Administrators FullControl on the endpoint key, then re-run install."
+  Write-Warning "  Target key (may not exist yet): $fxRegPath"
+  Write-Warning "  In regedit (as Administrator): navigate to the endpoint key under MMDevices\Audio\Render, take ownership if needed, grant Administrators Full Control, create the FxProperties subkey if missing, then re-run install."
 }
 
 if (-not $anyOk) {
