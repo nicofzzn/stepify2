@@ -108,10 +108,13 @@ $names = @{
   13="PKEY_FX_StreamEffectClsid"; 14="PKEY_FX_ModeEffectClsid (composite)"; 15="PKEY_FX_EndpointEffectClsid (composite)";
   18="PKEY_FX_ModeEffectClsid (cluster)"; 19="PKEY_FX_EndpointEffectClsid (cluster)"
 }
-foreach ($propId in $names.Keys | Sort-Object) {
+foreach ($propId in ($names.Keys | Sort-Object)) {
   $val = [StepifyAudio.AudioUtil]::GetStringProperty($DeviceId, $fxFmt, [uint32]$propId)
-  $mark = if ($val -and $val.ToUpper() -eq $clsid.ToUpper()) { "  [MATCH]" } else { "" }
-  Write-Host ("  {0,2} {1,-40} = {2}{3}" -f $propId, $names[$propId], ($val ?? "(not set)"), $mark)
+  $mark = ""
+  if ($val -and $val.ToUpper() -eq $clsid.ToUpper()) { $mark = "  [MATCH]" }
+  $display = $val
+  if (-not $display) { $display = "(not set)" }
+  Write-Host ("  {0,2} {1,-40} = {2}{3}" -f $propId, $names[$propId], $display, $mark)
 }
 
 $log = "C:\ProgramData\Stepify\StepifyApo.log"
