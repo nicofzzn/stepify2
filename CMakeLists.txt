@@ -10,7 +10,7 @@ if(MSVC)
   add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
-option(STEPIFY_ENABLE_LOG "Enable APO debug logging to C:\ProgramData\Stepify\StepifyApo.log" ON)
+option(STEPIFY_ENABLE_LOG "Enable APO debug logging to C:/ProgramData/Stepify/StepifyApo.log" ON)
 
 
 add_library(StepifyApo SHARED
