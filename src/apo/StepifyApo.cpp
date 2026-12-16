@@ -30,9 +30,11 @@ StepifyApo::StepifyApo(IUnknown* pUnkOuter) : m_pUnkOuter(pUnkOuter) {
     if (!m_pUnkOuter) {
         m_pUnkOuter = &m_ndUnknown;
     }
+    DebugLog("StepifyApo ctor (aggregated=%d)", pUnkOuter ? 1 : 0);
 }
 
 StepifyApo::~StepifyApo() {
+    DebugLog("StepifyApo dtor");
     if (m_inputFormat) { m_inputFormat->Release(); m_inputFormat = nullptr; }
     if (m_outputFormat) { m_outputFormat->Release(); m_outputFormat = nullptr; }
     m_store.Close();
@@ -124,6 +126,7 @@ HRESULT StepifyApo::GetLatency(HNSTIME* pTime) {
     if (!pTime) return E_POINTER;
     // No lookahead, no extra buffering: zero added latency.
     *pTime = 0;
+    DebugLog("GetLatency -> 0");
     return S_OK;
 }
 
@@ -169,6 +172,7 @@ void StepifyApo::HandleNotification(APO_NOTIFICATION* apoNotification) {
 HRESULT StepifyApo::Initialize(UINT32 cbDataSize, BYTE* pbyData) {
     UNREFERENCED_PARAMETER(cbDataSize);
     UNREFERENCED_PARAMETER(pbyData);
+    DebugLog("Initialize called cbDataSize=%u", cbDataSize);
     EnsureParamsOpen();
     m_params = m_store.IsOpen() ? m_store.Read() : Sanitize(Params{});
     DebugLog("Initialize: storeOpen=%d enabled=%u thr=%.1f ratio=%.2f makeup=%.1f",
@@ -289,19 +293,39 @@ HRESULT StepifyApo::GetInputChannelCount(UINT32* pu32ChannelCount) {
     if (!pu32ChannelCount) return E_POINTER;
     // 0 = no constraint; we follow the endpoint mix format.
     *pu32ChannelCount = 0;
+    DebugLog("GetInputChannelCount -> 0");
     return S_OK;
 }
 
 HRESULT StepifyApo::GetRegistrationProperties(APO_REG_PROPERTIES** ppRegProps) {
+    DebugLog("GetRegistrationProperties called");
     if (!ppRegProps) return E_POINTER;
-    // Return a minimal registration properties block. The engine primarily uses
-    // registry entries, but some callers expect this to succeed.
+    // Return registration properties consistent with our registry entries.
     const size_t size = sizeof(APO_REG_PROPERTIES);
     auto* props = static_cast<APO_REG_PROPERTIES*>(CoTaskMemAlloc(size));
     if (!props) return E_OUTOFMEMORY;
     std::memset(props, 0, size);
     props->clsid = CLSID_StepifyApo;
-    props->Flags = APO_FLAG_INPLACE;
+    props->Flags = static_cast<APO_FLAG>(
+        APO_FLAG_INPLACE |
+        APO_FLAG_SAMPLESPERFRAME_MUST_MATCH |
+        APO_FLAG_FRAMESPERSECOND_MUST_MATCH |
+        APO_FLAG_BITSPERSAMPLE_MUST_MATCH);
+    // Friendly name / copyright (best-effort; fixed-size buffers in struct).
+    // APO_REG_PROPERTIES.szFriendlyName/szCopyrightInfo are wchar_t[256] in the SDK.
+    const wchar_t* name = L"Stepify Loudness Equalization APO";
+    const wchar_t* copyright = L"Stepify";
+    wcsncpy_s(props->szFriendlyName, name, _TRUNCATE);
+    wcsncpy_s(props->szCopyrightInfo, copyright, _TRUNCATE);
+    props->u32MajorVersion = 1;
+    props->u32MinorVersion = 0;
+    props->u32MinInputConnections = 1;
+    props->u32MaxInputConnections = 1;
+    props->u32MinOutputConnections = 1;
+    props->u32MaxOutputConnections = 1;
+    props->u32MaxInstances = 0xffffffffu;
+    props->u32NumAPOInterfaces = 1;
+    props->iidAPOInterfaceList[0] = __uuidof(IAudioProcessingObject);
     *ppRegProps = props;
     return S_OK;
 }
