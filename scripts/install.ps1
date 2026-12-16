@@ -288,14 +288,19 @@ try {
   $regWritten = $false
   foreach ($fxRegPath in $candidates) {
     $parent = Split-Path $fxRegPath -Parent
-    if (-not (Test-Path $parent)) {
-      Write-Host "  Skipping registry path (endpoint key not found): $fxRegPath"
-      continue
-    }
+    $parentExisted = Test-Path $parent
     try {
+      # Create the FxProperties key (and its parent endpoint key) if missing.
+      # Some systems name the endpoint key by the short GUID only; the
+      # IPropertyStore/MMDevice API may still use the full device ID. Writing
+      # both ensures the value is visible via whichever path the audio engine reads.
       if (-not (Test-Path $fxRegPath)) {
         New-Item -Path $fxRegPath -Force | Out-Null
-        Write-Host "  Created FxProperties key: $fxRegPath"
+        if ($parentExisted) {
+          Write-Host "  Created FxProperties key: $fxRegPath"
+        } else {
+          Write-Host "  Created endpoint+FxProperties key: $fxRegPath (parent did not exist)"
+        }
       }
       foreach ($propId in $propIds) {
         $valueName = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$propId"
