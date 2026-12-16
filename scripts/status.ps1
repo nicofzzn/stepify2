@@ -124,42 +124,62 @@ foreach ($propId in ($names.Keys | Sort-Object)) {
   Write-Host ("  {0,2} {1,-40} = {2}{3}" -f $propId, $names[$propId], $display, $mark)
 }
 
-# Also check FxProperties registry directly (note: the key name is the FULL endpoint ID)
+# Also check FxProperties registry directly.
+# IMMDevice::GetId() can return "{flow}.{guid}" while the MMDevices key is named "{guid}".
+# Resolve by enumeration instead of guessing the name form.
 try {
-  $fxRegPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$DeviceId\FxProperties"
-  Write-Host "`nFxProperties registry ($fxRegPath):"
-  if (Test-Path $fxRegPath) {
-    $props = Get-ItemProperty -Path $fxRegPath
-    $found = $false
-    foreach ($p in $props.PSObject.Properties) {
-      if ($p.Name -like "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}*") {
-        $found = $true
-        $mark = if ($p.Value -and $p.Value.ToString().ToUpper() -eq $clsid.ToUpper()) { "  [MATCH]" } else { "" }
-        Write-Host "  $($p.Name) = $($p.Value)$mark"
-      }
-    }
-    if (-not $found) { Write-Host "  (no FX property values found)" }
-  } else {
-    Write-Host "  (key not found)"
+  $base = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
+  $shortGuid = $DeviceId
+  $lastDot = $DeviceId.LastIndexOf('.')
+  if ($lastDot -ge 0) { $shortGuid = $DeviceId.Substring($lastDot + 1) }
+  $shortGuidLower = $shortGuid.ToLowerInvariant()
+  $deviceIdLower = $DeviceId.ToLowerInvariant()
+
+  $matched = @()
+  if (Test-Path $base) {
+    $matched = @(Get-ChildItem -Path $base -ErrorAction SilentlyContinue |
+      Where-Object {
+        $n = $_.PSChildName.ToLowerInvariant()
+        $n -eq $deviceIdLower -or $n -eq $shortGuidLower -or $n.EndsWith('.' + $shortGuidLower)
+      })
   }
 
-  # Also show the short-GUID form some tools use (for debugging)
-  $lastDot = $DeviceId.LastIndexOf('.')
-  if ($lastDot -ge 0) {
-    $shortGuid = $DeviceId.Substring($lastDot + 1)
-    $altPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$shortGuid\FxProperties"
-    if (Test-Path $altPath) {
-      Write-Host "  (alt key exists: $altPath)"
-      $props2 = Get-ItemProperty -Path $altPath
-      $found2 = $false
-      foreach ($p in $props2.PSObject.Properties) {
+  Write-Host "`nMMDevice endpoint ID: $DeviceId"
+  Write-Host "Short endpoint GUID:  $shortGuid"
+  if ($matched.Count -eq 0) {
+    Write-Host "Registry endpoint key: (no matching key found under $base)"
+  }
+
+  foreach ($endpointKey in $matched) {
+    $fxRegPath = Join-Path $endpointKey.PSPath 'FxProperties'
+    Write-Host "`nFxProperties registry ($($endpointKey.PSChildName)):"
+    Write-Host "  Path: $fxRegPath"
+    if (Test-Path $fxRegPath) {
+      $props = Get-ItemProperty -Path $fxRegPath
+      $found = $false
+      foreach ($p in $props.PSObject.Properties) {
         if ($p.Name -like "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}*") {
-          $found2 = $true
+          $found = $true
           $mark = if ($p.Value -and $p.Value.ToString().ToUpper() -eq $clsid.ToUpper()) { "  [MATCH]" } else { "" }
-          Write-Host "    $($p.Name) = $($p.Value)$mark"
+          Write-Host "  $($p.Name) = $($p.Value)$mark"
         }
       }
-      if (-not $found2) { Write-Host "    (no FX property values found)" }
+      if (-not $found) { Write-Host "  (no FX property values found)" }
+    } else {
+      Write-Host "  (FxProperties key not found)"
+    }
+  }
+
+  # Flag a legacy phantom key created by older install scripts (full device ID as key name,
+  # but no real endpoint metadata under Properties).
+  $phantom = Join-Path $base $DeviceId
+  if ($DeviceId -ne $shortGuid -and (Test-Path $phantom)) {
+    $hasProps = Test-Path (Join-Path $phantom 'Properties')
+    $isReal = $false
+    foreach ($m in $matched) { if ($m.PSChildName.ToLowerInvariant() -eq $deviceIdLower) { $isReal = $true } }
+    if (-not $hasProps -and -not $isReal) {
+      Write-Warning "Legacy phantom endpoint key exists (created by an older install script, not a real endpoint): $phantom"
+      Write-Warning "  Re-run install.ps1 to clean it up, or delete it manually."
     }
   }
 } catch { Write-Warning "  Could not read FxProperties registry: $_" }

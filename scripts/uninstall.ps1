@@ -127,7 +127,11 @@ Ensure-AudioHelperType
 
 $DllPath = (Resolve-Path $DllPath).Path
 if (-not $DeviceId) { $DeviceId = [StepifyAudioFx.AudioUtil]::GetDefaultRenderId() }
+$shortGuid = $DeviceId
+$lastDot = $DeviceId.LastIndexOf('.')
+if ($lastDot -ge 0) { $shortGuid = $DeviceId.Substring($lastDot + 1) }
 Write-Host "Target render endpoint: $DeviceId"
+Write-Host "Short endpoint GUID: $shortGuid"
 
 $fxFmt = [Guid]"d04e05a6-594b-4fb6-a80d-01af5eed7d1d"
 $propIds = @(1, 2, 6, 7, 13, 14, 15, 18, 19)
@@ -142,23 +146,51 @@ foreach ($propId in $propIds) {
   }
 }
 
-# Also clear registry FxProperties directly (both full-ID and short-GUID key forms).
+# Also clear registry FxProperties directly. Resolve the real key by enumeration
+# (MMDevice ID may be "{flow}.{guid}" while the registry key is "{guid}").
 try {
-  $endpointGuid = $DeviceId
-  $lastDot = $endpointGuid.LastIndexOf('.')
-  if ($lastDot -ge 0) { $endpointGuid = $endpointGuid.Substring($lastDot + 1) }
-  $candidates = @(
-    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$DeviceId\FxProperties",
-    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$endpointGuid\FxProperties"
-  ) | Select-Object -Unique
-  foreach ($fxRegPath in $candidates) {
+  $base = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
+  $shortGuid = $DeviceId
+  $lastDot = $DeviceId.LastIndexOf('.')
+  if ($lastDot -ge 0) { $shortGuid = $DeviceId.Substring($lastDot + 1) }
+  $shortGuidLower = $shortGuid.ToLowerInvariant()
+  $deviceIdLower = $DeviceId.ToLowerInvariant()
+
+  $matched = @()
+  if (Test-Path $base) {
+    $matched = @(Get-ChildItem -Path $base -ErrorAction SilentlyContinue |
+      Where-Object {
+        $n = $_.PSChildName.ToLowerInvariant()
+        $n -eq $deviceIdLower -or $n -eq $shortGuidLower -or $n.EndsWith('.' + $shortGuidLower)
+      })
+  }
+
+  foreach ($endpointKey in $matched) {
+    $fxRegPath = Join-Path $endpointKey.PSPath 'FxProperties'
     if (Test-Path $fxRegPath) {
       foreach ($propId in $propIds) {
         $valueName = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$propId"
         Remove-ItemProperty -Path $fxRegPath -Name $valueName -ErrorAction SilentlyContinue
-        Write-Host "  reg $valueName removed ($fxRegPath)"
+        Write-Host "  reg $valueName removed ($($endpointKey.PSChildName))"
       }
     }
+  }
+
+  # Remove legacy phantom endpoint key created by older install scripts (full device ID
+  # used as key name, no real Properties sibling).
+  $phantom = Join-Path $base $DeviceId
+  if ($DeviceId -ne $shortGuid -and (Test-Path $phantom)) {
+    $hasProps = Test-Path (Join-Path $phantom 'Properties')
+    $isReal = $false
+    foreach ($m in $matched) { if ($m.PSChildName.ToLowerInvariant() -eq $deviceIdLower) { $isReal = $true } }
+    if (-not $hasProps -and -not $isReal) {
+      Write-Host "  Removing legacy phantom endpoint key: $phantom"
+      try { Remove-Item -Path $phantom -Recurse -Force -ErrorAction Stop } catch { Write-Warning "  Could not remove phantom key: $_" }
+    }
+  }
+
+  if ($matched.Count -eq 0) {
+    Write-Warning "  No MMDevices Render key matched endpoint '$DeviceId' (short GUID: $shortGuid); registry FxProperties not cleared."
   }
 } catch {
   Write-Warning "  Registry FxProperties clear failed: $_"

@@ -231,7 +231,24 @@ try {
   $name = $DeviceId
 }
 Write-Host "Target render endpoint: $name"
-Write-Host "Endpoint ID: $DeviceId"
+Write-Host "Endpoint ID: $DeviceId (IMMDevice::GetId; may include a device-instance prefix)"
+$shortGuid = $DeviceId
+$lastDot = $DeviceId.LastIndexOf('.')
+if ($lastDot -ge 0) { $shortGuid = $DeviceId.Substring($lastDot + 1) }
+$renderBase = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
+$matchedKeyNames = @()
+if (Test-Path $renderBase) {
+  $matchedKeyNames = @(Get-ChildItem -Path $renderBase -ErrorAction SilentlyContinue |
+    Where-Object {
+      $n = $_.PSChildName.ToLowerInvariant()
+      $n -eq $DeviceId.ToLowerInvariant() -or $n -eq $shortGuid.ToLowerInvariant() -or $n.EndsWith('.' + $shortGuid.ToLowerInvariant())
+    } | Select-Object -ExpandProperty PSChildName)
+}
+if ($matchedKeyNames.Count -gt 0) {
+  Write-Host "Registry endpoint key(s): $($matchedKeyNames -join ', ')"
+} else {
+  Write-Warning "Registry endpoint key: no matching MMDevices key found under $renderBase for $shortGuid"
+}
 
 # FX property keys (fmtid {d04e05a6-594b-4fb6-a80d-01af5eed7d1d})
 # Legacy: 1=PostMixEffectClsid, 2=PostMixEffectCommonClsid, 6=ModeEffectClsid, 7=EndpointEffectClsid
@@ -272,35 +289,49 @@ if ($anyIPropOk) {
 }
 
 # Write directly to the endpoint FxProperties registry key.
-# MMDevices key name can be the full endpoint ID or the short GUID depending on driver/system.
-# Write to ALL existing/candidate keys so whichever form the audio engine reads sees it.
+# The MMDevice endpoint ID (IMMDevice::GetId) is often "{flow}.{guid}" while the
+# MMDevices registry key is named just "{guid}" (varies by system/driver). Resolve
+# the real key by enumeration; never create a phantom endpoint key.
 try {
   $base = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
-  $shortGuid = $DeviceId
-  $lastDot = $DeviceId.LastIndexOf('.')
-  if ($lastDot -ge 0) { $shortGuid = $DeviceId.Substring($lastDot + 1) }
+  $shortGuidLower = $shortGuid.ToLowerInvariant()
+  $deviceIdLower = $DeviceId.ToLowerInvariant()
 
-  $candidates = @(
-    "$base\$DeviceId\FxProperties",
-    "$base\$shortGuid\FxProperties"
-  ) | Select-Object -Unique
+  $endpointKeys = @()
+  if (Test-Path $base) {
+    $endpointKeys = @(Get-ChildItem -Path $base -ErrorAction SilentlyContinue |
+      Where-Object {
+        $n = $_.PSChildName.ToLowerInvariant()
+        $n -eq $deviceIdLower -or $n -eq $shortGuidLower -or $n.EndsWith('.' + $shortGuidLower)
+      })
+  }
+
+  if ($endpointKeys.Count -eq 0) {
+    Write-Warning "  No MMDevices Render key matched endpoint '$DeviceId' (short GUID: $shortGuid) under $base"
+    if (Test-Path $base) {
+      Write-Warning "  Available render endpoint keys (name -> friendly name):"
+      foreach ($k in (Get-ChildItem -Path $base -ErrorAction SilentlyContinue)) {
+        $fname = $null
+        try {
+          $p = Get-ItemProperty -Path (Join-Path $k.PSPath 'Properties') -ErrorAction SilentlyContinue
+          if ($p) { $fname = $p.'{a45c254e-df1c-4efd-8020-67d146a850e0},2' }
+        } catch {}
+        if (-not $fname) { $fname = '(unknown)' }
+        Write-Warning ("    {0}  ->  {1}" -f $k.PSChildName, $fname)
+      }
+    }
+    throw "No matching endpoint registry key found; refusing to create a phantom endpoint key."
+  }
 
   $regWritten = $false
-  foreach ($fxRegPath in $candidates) {
-    $parent = Split-Path $fxRegPath -Parent
-    $parentExisted = Test-Path $parent
+  foreach ($endpointKey in $endpointKeys) {
+    $fxRegPath = Join-Path $endpointKey.PSPath 'FxProperties'
     try {
-      # Create the FxProperties key (and its parent endpoint key) if missing.
-      # Some systems name the endpoint key by the short GUID only; the
-      # IPropertyStore/MMDevice API may still use the full device ID. Writing
-      # both ensures the value is visible via whichever path the audio engine reads.
       if (-not (Test-Path $fxRegPath)) {
         New-Item -Path $fxRegPath -Force | Out-Null
-        if ($parentExisted) {
-          Write-Host "  Created FxProperties key: $fxRegPath"
-        } else {
-          Write-Host "  Created endpoint+FxProperties key: $fxRegPath (parent did not exist)"
-        }
+        Write-Host "  Created FxProperties key: $($endpointKey.PSChildName)\FxProperties"
+      } else {
+        Write-Host "  Using existing FxProperties key: $($endpointKey.PSChildName)\FxProperties"
       }
       foreach ($propId in $propIds) {
         $valueName = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$propId"
@@ -314,11 +345,24 @@ try {
     }
   }
 
+  # Clean up legacy phantom key created by older versions of this script
+  # (full device ID used as key name, with no Properties sibling = not a real endpoint).
+  $phantom = Join-Path $base $DeviceId
+  if ($DeviceId -ne $shortGuid -and (Test-Path $phantom)) {
+    $hasProps = Test-Path (Join-Path $phantom 'Properties')
+    $isReal = $false
+    foreach ($ek in $endpointKeys) { if ($ek.PSChildName.ToLowerInvariant() -eq $deviceIdLower) { $isReal = $true } }
+    if (-not $hasProps -and -not $isReal) {
+      Write-Warning "  Removing legacy phantom endpoint key created by an older install script: $phantom"
+      try { Remove-Item -Path $phantom -Recurse -Force -ErrorAction Stop } catch { Write-Warning "  Could not remove phantom key: $_" }
+    }
+  }
+
   if ($regWritten) {
     $anyOk = $true
     if (-not $anyIPropOk) {
       Write-Warning "Registry FxProperties were written, but IPropertyStore readback did not confirm. The APO may still not attach on this system."
-      Write-Warning "After a reboot (required if DisableProtectedAudioDG was just enabled), run scripts\\status.ps1 and check the log for DllGetClassObject/Initialize."
+      Write-Warning "After a reboot (required if DisableProtectedAudioDG was just enabled), run scripts\status.ps1 and check the log for DllGetClassObject/Initialize."
     }
   } else {
     throw "No FxProperties registry keys could be written."
@@ -327,7 +371,7 @@ try {
   Write-Warning "  Registry FxProperties write failed: $_"
   Write-Warning "  The MMDevices endpoint FxProperties key is often ACL-locked (even for Administrators)."
   Write-Warning "  If you need the registry mirror, grant Administrators FullControl on the endpoint key, then re-run install."
-  Write-Warning "  In regedit (as Administrator): navigate to the endpoint key under MMDevices\\Audio\\Render, take ownership if needed, grant Administrators Full Control, create the FxProperties subkey if missing, then re-run install."
+  Write-Warning "  In regedit (as Administrator): navigate to the endpoint key under MMDevices\Audio\Render, take ownership if needed, grant Administrators Full Control, create the FxProperties subkey if missing, then re-run install."
 }
 
 if (-not $anyOk) {
